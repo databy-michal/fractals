@@ -5,7 +5,7 @@ use std::fs;
 use std::path::Path;
 
 fn main() {
-    let max_zoom = 8; // Increased to 8 to actually see the valley detail
+    let max_zoom = 6; // Increased to 8 to actually see the valley detail
     let tile_size = 256;
     let max_iter = 1000; // Increased iterations for better detail in the "valleys"
 
