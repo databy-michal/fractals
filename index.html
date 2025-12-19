@@ -1,0 +1,50 @@
+<style>
+    body {
+        margin: 0;
+        padding: 0;
+        background: #000000; /* Databy black */
+        font-family: "Internacional w05", -apple-system, sans-serif;
+    }
+    #map { height: 100vh; width: 100vw; background: #000; }
+
+    /* Coordinate Tracker Styling */
+    .coord-panel {
+        position: absolute;
+        bottom: 20px;
+        left: 20px;
+        z-index: 1000;
+        background: rgba(12, 12, 12, 0.85); /* Databy dark gray */
+        color: #fff;
+        padding: 15px;
+        border-radius: 4px;
+        border: 1px solid #292d31;
+        pointer-events: none;
+        font-size: 13px;
+        letter-spacing: 0.5px;
+    }
+</style>
+
+<div id="map"></div>
+<div class="coord-panel" id="coords">X: 0.0000 | Y: 0.0000</div>
+
+<script>
+    var map = L.map('map', {
+        crs: L.CRS.Simple,
+        minZoom: 0,
+        maxZoom: 8
+    }).setView([-128, 128], 2);
+
+    L.tileLayer('./tiles/{z}/{x}/{y}.png', {
+        tileSize: 256,
+        noWrap: true
+    }).addTo(map);
+
+    // Coordinate tracking logic
+    var coordDiv = document.getElementById('coords');
+    map.on('mousemove', function(e) {
+        // These map coordinates to the -2 to 2 scale roughly
+        var x = (e.latlng.lng / 64) - 2.0;
+        var y = (e.latlng.lat / 64) - 2.0;
+        coordDiv.innerHTML = `REAL: ${x.toFixed(6)} | IMAG: ${y.toFixed(6)}`;
+    });
+</script>
