@@ -1,52 +1,343 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>Mandelbrot Debugger</title>
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Deep Dive Mandelbrot</title>
     <style>
-        body { margin: 0; background: #111; color: white; font-family: sans-serif; }
-        #map { height: 100vh; width: 100vw; background: #000; }
-        .debug-panel {
-            position: absolute; top: 10px; right: 10px; z-index: 1000;
-            background: rgba(0,0,0,0.8); padding: 10px; border: 1px solid #444;
+        :root {
+            --hud-bg: rgba(0,0,0,0.35);
+            --hud-fg: rgba(255,255,255,0.85);
+            --btn-bg: rgba(255,255,255,0.10);
+            --btn-bg-hover: rgba(255,255,255,0.18);
+            --btn-border: rgba(255,255,255,0.20);
+        }
+
+        body {
+            margin: 0;
+            background: #000;
+            overflow: hidden;
+            touch-action: none; /* disable browser gestures; we handle pinch ourselves */
+        }
+
+        /* Viewport (fixed-center, no pan) */
+        #stage {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: min(1024px, 95vmin);
+            height: min(1024px, 95vmin);
+            transform: translate(-50%, -50%);
+        }
+
+        /* Image layers (we crossfade between 2 levels) */
+        .layer {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            transform-origin: 50% 50%;
+            will-change: transform, opacity;
+            user-select: none;
+            -webkit-user-drag: none;
+            image-rendering: auto;
+        }
+
+        /* HUD */
+        #hud {
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 18px;
+            display: flex;
+            justify-content: center;
+            pointer-events: none;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+            color: var(--hud-fg);
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            font-size: 14px;
+        }
+
+        #hud .pill {
+            background: var(--hud-bg);
+            padding: 10px 14px;
+            border-radius: 999px;
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            display: inline-flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        /* On-screen controls (mobile friendly) */
+        #controls {
+            position: fixed;
+            right: 16px;
+            top: 50%;
+            transform: translateY(-50%);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            z-index: 10;
+            pointer-events: auto;
+        }
+
+        .btn {
+            width: 52px;
+            height: 52px;
+            border-radius: 14px;
+            border: 1px solid var(--btn-border);
+            background: var(--btn-bg);
+            color: rgba(255,255,255,0.9);
+            font-size: 18px;
+            display: grid;
+            place-items: center;
+            cursor: pointer;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .btn:active { transform: scale(0.98); }
+        .btn:hover { background: var(--btn-bg-hover); }
+
+        /* Hide on-screen buttons on large desktops if you want (optional).
+           Comment out if you always want them. */
+        @media (min-width: 900px) {
+            #controls { opacity: 0.75; }
         }
     </style>
 </head>
 <body>
-<div class="debug-panel" id="debug">Initializing...</div>
-<div id="map"></div>
+<div id="stage" aria-label="Fractal stage (fixed center)">
+    <img id="img-next" class="layer" src="" alt="" />
+    <img id="img-curr" class="layer" src="" alt="" />
+</div>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<div id="controls" aria-label="Zoom controls">
+    <div id="btn-in" class="btn" title="Zoom in (ArrowUp)">▲</div>
+    <div id="btn-out" class="btn" title="Zoom out (ArrowDown)">▼</div>
+</div>
+
+<div id="hud">
+    <div class="pill">
+        <span id="hud-text">Loading…</span>
+    </div>
+</div>
+
 <script>
-    // 1. Create the map in Simple mode (pixels)
-    // We set the view to [0,0] which is the top-left of Zoom 0
-    var map = L.map('map', {
-        crs: L.CRS.Simple,
-        minZoom: 0,
-        maxZoom: 6
-    }).setView([0, 0], 0);
+    // =========================
+    // Fixed-center Mandelbrot viewer
+    // =========================
 
-    // 2. Add the Tile Layer
-    var fractals = L.tileLayer('./tiles/{z}/{x}/{y}.png', {
-        tileSize: 256,
-        noWrap: true,
-        bounds: [[-1000, 0], [0, 1000]], // Huge bounds to ensure visibility
-        errorTileUrl: 'https://via.placeholder.com/256/ff0000/ffffff?text=Tile+Missing'
-    }).addTo(map);
+    // --- CONFIG ---
+    const MAX_ZOOM = 50;          // must match your generated tiles
+    const TILE_PATH = "./tiles";  // folder with 0.png..MAX_ZOOM.png
 
-    // 3. Debugging Events
-    fractals.on('tileloadstart', (e) => console.log('Loading tile:', e.url));
-    fractals.on('tileerror', (e) => {
-        document.getElementById('debug').innerHTML = "ERROR: Cannot find " + e.url;
-        console.error("Tile failed:", e.url);
-    });
-    fractals.on('load', () => {
-        document.getElementById('debug').innerHTML = "All visible tiles loaded.";
+    // Zoom model:
+    // - zoomLevel is integer index (tile N)
+    // - zoomFraction in [0,1) blends between N and N+1
+    let zoomLevel = 0;
+    let zoomFraction = 0.0;
+
+    // DOM
+    const imgCurr = document.getElementById("img-curr");
+    const imgNext = document.getElementById("img-next");
+    const hudText = document.getElementById("hud-text");
+
+    const btnIn = document.getElementById("btn-in");
+    const btnOut = document.getElementById("btn-out");
+
+    // --- IMAGE LOADING ---
+    function loadImages() {
+        imgCurr.src = `${TILE_PATH}/${zoomLevel}.png`;
+
+        if (zoomLevel < MAX_ZOOM) {
+            imgNext.style.display = "block";
+            imgNext.src = `${TILE_PATH}/${zoomLevel + 1}.png`;
+        } else {
+            imgNext.style.display = "none";
+        }
+    }
+
+    // Crossfade design:
+    // current level scales 2^f from 1..2
+    // next level scales 2^(f-1) from 0.5..1
+    // opacity: current 1-f, next f
+    function updateView() {
+        const f = zoomFraction;
+
+        const sCurr = Math.pow(2, f);
+        const sNext = Math.pow(2, f - 1);
+
+        imgCurr.style.transform = `scale(${sCurr})`;
+        imgNext.style.transform = `scale(${sNext})`;
+
+        imgCurr.style.opacity = String(1 - f);
+        imgNext.style.opacity = String(f);
+
+        hudText.textContent = `Depth: ${(zoomLevel + f).toFixed(2)}  •  wheel / pinch / ↑ ↓`;
+    }
+
+    function handleZoomCycle() {
+        // Going deeper
+        while (zoomFraction >= 1.0 && zoomLevel < MAX_ZOOM) {
+            zoomFraction -= 1.0;
+            zoomLevel++;
+
+            // Promote next -> current
+            imgCurr.src = imgNext.src;
+
+            // Load new next
+            if (zoomLevel < MAX_ZOOM) {
+                imgNext.src = `${TILE_PATH}/${zoomLevel + 1}.png`;
+                imgNext.style.display = "block";
+            } else {
+                imgNext.style.display = "none";
+            }
+        }
+
+        // Going back
+        while (zoomFraction < 0.0) {
+            if (zoomLevel === 0) {
+                zoomFraction = 0.0;
+                break;
+            }
+            zoomFraction += 1.0;
+            zoomLevel--;
+
+            // Reverse promotion:
+            // current becomes the "deeper" next layer, and we load shallower current.
+            imgNext.src = imgCurr.src;
+            imgCurr.src = `${TILE_PATH}/${zoomLevel}.png`;
+            imgNext.style.display = "block";
+        }
+
+        // clamp
+        zoomFraction = Math.max(0.0, Math.min(0.999999, zoomFraction));
+        updateView();
+    }
+
+    // =========================
+    // INPUTS
+    // =========================
+
+    // --- Wheel: throttled to RAF for smoothness ---
+    let wheelDelta = 0;
+    let wheelRaf = false;
+
+    window.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        wheelDelta += e.deltaY;
+
+        if (!wheelRaf) {
+            wheelRaf = true;
+            requestAnimationFrame(() => {
+                wheelRaf = false;
+                const sensitivity = 0.0015; // tune
+                zoomFraction += wheelDelta * sensitivity;
+                wheelDelta = 0;
+                handleZoomCycle();
+            });
+        }
+    }, { passive: false });
+
+    // --- Keyboard arrows: hold-to-zoom ---
+    let keyDir = 0;      // +1 zoom in, -1 zoom out
+    let keyRaf = null;
+
+    function keyLoop() {
+        if (keyDir === 0) { keyRaf = null; return; }
+        const speed = 0.02; // per frame, tune
+        zoomFraction += keyDir * speed;
+        handleZoomCycle();
+        keyRaf = requestAnimationFrame(keyLoop);
+    }
+
+    window.addEventListener("keydown", (e) => {
+        if (e.code === "ArrowUp") {
+            keyDir = +1;
+            if (!keyRaf) keyLoop();
+        } else if (e.code === "ArrowDown") {
+            keyDir = -1;
+            if (!keyRaf) keyLoop();
+        }
     });
 
-    map.on('mousemove', function(e) {
-        document.getElementById('debug').innerHTML = `Map Y: ${e.latlng.lat.toFixed(2)} | X: ${e.latlng.lng.toFixed(2)}`;
+    window.addEventListener("keyup", (e) => {
+        if (e.code === "ArrowUp" && keyDir === +1) keyDir = 0;
+        if (e.code === "ArrowDown" && keyDir === -1) keyDir = 0;
     });
+
+    // --- On-screen buttons: press-and-hold ---
+    function bindHold(button, dir) {
+        let pressed = false;
+
+        const start = () => {
+            pressed = true;
+            keyDir = dir;
+            if (!keyRaf) keyLoop();
+        };
+        const stop = () => {
+            pressed = false;
+            if (keyDir === dir) keyDir = 0;
+        };
+
+        button.addEventListener("mousedown", start);
+        window.addEventListener("mouseup", stop);
+
+        button.addEventListener("touchstart", (e) => { e.preventDefault(); start(); }, { passive: false });
+        window.addEventListener("touchend", stop, { passive: true });
+        window.addEventListener("touchcancel", stop, { passive: true });
+
+        // If user drags finger off button, still stop when they lift
+        button.addEventListener("mouseleave", () => { if (pressed) stop(); });
+    }
+
+    bindHold(btnIn, +1);
+    bindHold(btnOut, -1);
+
+    // --- Pinch zoom (2 fingers) ---
+    let pinchStartDist = null;
+
+    function dist(t1, t2) {
+        const dx = t1.clientX - t2.clientX;
+        const dy = t1.clientY - t2.clientY;
+        return Math.hypot(dx, dy);
+    }
+
+    window.addEventListener("touchstart", (e) => {
+        if (e.touches.length === 2) {
+            pinchStartDist = dist(e.touches[0], e.touches[1]);
+        }
+    }, { passive: true });
+
+    window.addEventListener("touchmove", (e) => {
+        if (e.touches.length === 2 && pinchStartDist) {
+            const d = dist(e.touches[0], e.touches[1]);
+            const ratio = d / pinchStartDist;
+
+            // Convert scale ratio to base-2 zoom delta
+            const dz = Math.log2(ratio);
+
+            // pinch out => zoom in (change sign if you prefer the opposite)
+            zoomFraction -= dz;
+
+            pinchStartDist = d;
+            handleZoomCycle();
+        }
+    }, { passive: true });
+
+    window.addEventListener("touchend", () => { pinchStartDist = null; }, { passive: true });
+    window.addEventListener("touchcancel", () => { pinchStartDist = null; }, { passive: true });
+
+    // =========================
+    // INIT
+    // =========================
+    loadImages();
+
+    // Make sure we start with consistent opacities/transforms
+    zoomFraction = 0.0;
+    updateView();
 </script>
 </body>
 </html>
