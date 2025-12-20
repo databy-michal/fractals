@@ -135,28 +135,119 @@ fn mandelbrot_iter(cx: &DBig, cy: &DBig, max_iter: usize) -> f64 {
     max_iter as f64
 }
 
-fn get_color(iter: f64, max_iter: usize) -> Rgb<u8> {
+// -----------------------------------------------------------------------------
+// PALETTE (taken directly from your CSS :root variables)
+//
+// From the CSS you pasted:
+//   --black:         #1c0019
+//   --dim-grey:      #796877
+//   --dark-orange:   #f28c1f
+//   --medium-purple: #7c6799
+//   --gold:          #fee417
+//
+// Hex -> RGB conversion reminder:
+//   #RRGGBB means:
+//     R = 0xRR (0..255), G = 0xGG (0..255), B = 0xBB (0..255)
+//
+// So e.g. #1c0019 -> (0x1c, 0x00, 0x19) -> (28, 0, 25)
+// -----------------------------------------------------------------------------
+
+const CSS_BLACK: [u8; 3]      = [0x1c, 0x00, 0x19]; // #1c0019  (28, 0, 25)
+const CSS_DIM_GREY: [u8; 3]   = [0x79, 0x68, 0x77]; // #796877  (121, 104, 119)
+const CSS_ORANGE: [u8; 3]     = [0xf2, 0x8c, 0x1f]; // #f28c1f  (242, 140, 31)
+const CSS_PURPLE: [u8; 3]     = [0x7c, 0x67, 0x99]; // #7c6799  (124, 103, 153)
+const CSS_GOLD: [u8; 3]       = [0xfe, 0xe4, 0x17]; // #fee417  (254, 228, 23)
+
+// We want emphasis on dark/black, then purple, then orange.
+// "Gold" is a nice highlight, dim-grey is a calmer bridge.
+// We repeat black at the end so the gradient can "return to dark" smoothly.
+//
+// IMPORTANT: the palette is *cyclic* (wraps around), so last->first also blends.
+const PALETTE: [[u8; 3]; 6] = [
+    CSS_BLACK,    // index 0  -> --black         (#1c0019)
+    CSS_PURPLE,   // index 1  -> --medium-purple (#7c6799)
+    CSS_ORANGE,   // index 2  -> --dark-orange   (#f28c1f)
+    CSS_GOLD,     // index 3  -> --gold          (#fee417)
+    CSS_DIM_GREY, // index 4  -> --dim-grey      (#796877)
+    CSS_BLACK,    // index 5  -> --black         (#1c0019)  (repeat for smoother loop)
+];
+
+// -----------------------------------------------------------------------------
+// COLORING EXPLANATION (how pixels get their RGB)
+//
+// 1) mandelbrot_iter(..) returns "iter" as an f64.
+//    - If a point is *inside* the Mandelbrot set, we return iter = max_iter.
+//      => we color it black (solid interior).
+//    - If it escapes, we return a *smooth* (fractional) iteration count,
+//      like 42.37 instead of exactly 42.
+//      This fractional part is what removes harsh "bands" and gives gradients.
+//
+// 2) get_color(iter, max_iter) maps that smooth number to a position in a
+//    looping palette.
+//
+//    Think of the palette as stops on a circular gradient:
+//      [0] black -> [1] purple -> [2] orange -> [3] gold -> [4] dim-grey -> [5] black -> back to [0] black ...
+//
+// 3) We choose a "cycle length" that controls how fast colors change:
+//      t = iter / CYCLE_LEN
+//
+//    - CYCLE_LEN = 30.0 means: ~30 iterations to move by *one* palette step.
+//      Smaller (e.g. 10) => faster color changes (more stripes).
+//      Bigger  (e.g. 80) => slower color changes (broad smooth areas).
+//
+// 4) We split t into:
+//      base = floor(t)        -> which palette segment we are in
+//      lerp = fractional(t)   -> how far we are between two colors (0..1)
+//
+//    Example:
+//      t = 2.25
+//        base = 2    => we are between PALETTE[2] and PALETTE[3]
+//        lerp = 0.25 => 25% of the way from color[2] toward color[3]
+//
+// 5) We linearly interpolate (LERP) each RGB channel independently:
+//      channel = c1*(1-lerp) + c2*lerp
+//
+//    This is a simple, very tweakable approach.
+//    (Later we can switch to HSV/HSL interpolation if you want different vibes.)
+// -----------------------------------------------------------------------------
+
+fn get_color(iter: f64, max_iter: usize) -> image::Rgb<u8> {
+    // --- 0) Interior of the set ---
+    // Points that never escaped (iter == max_iter) are considered "inside".
+    // We render the interior as pure black/dark:
     if iter >= max_iter as f64 {
-        return Rgb([0, 0, 0]);
+        return image::Rgb(CSS_BLACK);
     }
 
-    // Databy palette
-    let palette = [
-        [12, 12, 12],
-        [247, 148, 29],
-        [239, 65, 54],
-        [255, 255, 255],
-        [12, 12, 12],
-    ];
+    // --- 1) Control how quickly colors cycle ---
+    // This constant is *the* main knob for "how stripy vs how smooth".
+    // Try values like: 10.0 (more stripes), 30.0 (balanced), 80.0 (very smooth).
+    const CYCLE_LEN: f64 = 30.0;
 
-    let t = iter / 30.0;
-    let i1 = (t.floor() as usize) % palette.len();
-    let i2 = (i1 + 1) % palette.len();
+    // t grows with iter. Every +1.0 in t moves to the next palette index.
+    let t = iter / CYCLE_LEN;
+
+    // --- 2) Convert t into palette indices + interpolation weight ---
+    // base_index chooses the "left" color stop.
+    let base_index = t.floor() as usize;
+
+    // We wrap around using modulo to keep it cyclic.
+    let i1 = base_index % PALETTE.len();
+    let i2 = (i1 + 1) % PALETTE.len();
+
+    // lerp ∈ [0, 1). 0 => exactly color i1, close to 1 => almost color i2.
     let lerp = t.fract();
 
-    let r = (palette[i1][0] as f64 * (1.0 - lerp) + palette[i2][0] as f64 * lerp) as u8;
-    let g = (palette[i1][1] as f64 * (1.0 - lerp) + palette[i2][1] as f64 * lerp) as u8;
-    let b = (palette[i1][2] as f64 * (1.0 - lerp) + palette[i2][2] as f64 * lerp) as u8;
+    // --- 3) LERP in RGB space ---
+    // This blends each channel independently.
+    // Note: .round() reduces tiny banding vs truncation.
+    let c1 = PALETTE[i1];
+    let c2 = PALETTE[i2];
 
-    Rgb([r, g, b])
+    let r = (c1[0] as f64 * (1.0 - lerp) + c2[0] as f64 * lerp).round() as u8;
+    let g = (c1[1] as f64 * (1.0 - lerp) + c2[1] as f64 * lerp).round() as u8;
+    let b = (c1[2] as f64 * (1.0 - lerp) + c2[2] as f64 * lerp).round() as u8;
+
+    image::Rgb([r, g, b])
 }
+
