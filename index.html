@@ -20,17 +20,20 @@
             touch-action: none; /* disable browser gestures; we handle pinch ourselves */
         }
 
-        /* Viewport (fixed-center, no pan) */
+        /* Viewport: fixed-center, aspect-correct (16:9) */
         #stage {
             position: absolute;
             top: 50%;
             left: 50%;
-            width: min(1024px, 95vmin);
-            height: min(1024px, 95vmin);
             transform: translate(-50%, -50%);
+
+            /* Fit within viewport while keeping 16:9 */
+            width: min(95vw, calc(95vh * (16 / 9)), 2560px);
+            aspect-ratio: 16 / 9;
+            height: auto;
         }
 
-        /* Image layers (we crossfade between 2 levels) */
+        /* Image layers (we crossfade between 2 frames) */
         .layer {
             position: absolute;
             inset: 0;
@@ -41,6 +44,8 @@
             user-select: none;
             -webkit-user-drag: none;
             image-rendering: auto;
+            /* just in case the image aspect ever differs */
+            object-fit: contain;
         }
 
         /* HUD */
@@ -70,7 +75,7 @@
             align-items: center;
         }
 
-        /* On-screen controls (mobile friendly) */
+        /* On-screen controls */
         #controls {
             position: fixed;
             right: 16px;
@@ -100,8 +105,6 @@
         .btn:active { transform: scale(0.98); }
         .btn:hover { background: var(--btn-bg-hover); }
 
-        /* Hide on-screen buttons on large desktops if you want (optional).
-           Comment out if you always want them. */
         @media (min-width: 900px) {
             #controls { opacity: 0.75; }
         }
@@ -126,17 +129,27 @@
 
 <script>
     // =========================
-    // Fixed-center Mandelbrot viewer
+    // Fixed-center Mandelbrot viewer (frame-based tiles)
     // =========================
 
     // --- CONFIG ---
-    const MAX_ZOOM = 50;          // must match your generated tiles
-    const TILE_PATH = "./tiles";  // folder with 0.png..MAX_ZOOM.png
+    const TILE_PATH = "./tiles_2560x1440"; // folder with frame_00000.png ...
+    const FILE_PREFIX = "frame_";
+    const FILE_DIGITS = 5;
+    const FILE_EXT = ".png";
 
-    // Zoom model:
-    // - zoomLevel is integer index (tile N)
-    // - zoomFraction in [0,1) blends between N and N+1
-    let zoomLevel = 0;
+    // MUST match your Rust settings:
+    // If Rust: MAX_ZOOM_EXP=10 and FRAMES_PER_OCTAVE=1 => MAX_FRAME = 10
+    // If Rust: MAX_ZOOM_EXP=10 and FRAMES_PER_OCTAVE=4 => MAX_FRAME = 40
+    const STEPS_PER_OCTAVE = 1;  // Rust: FRAMES_PER_OCTAVE
+    const MAX_FRAME = 10;        // Rust: MAX_ZOOM_EXP * FRAMES_PER_OCTAVE
+
+    // Each consecutive frame is zoomed by ratio = 2^(1/STEPS_PER_OCTAVE)
+    const RATIO_PER_STEP = Math.pow(2, 1 / STEPS_PER_OCTAVE);
+
+    // zoomIndex is integer frame index
+    // zoomFraction in [0,1) blends between frame N and N+1
+    let zoomIndex = 0;
     let zoomFraction = 0.0;
 
     // DOM
@@ -147,27 +160,35 @@
     const btnIn = document.getElementById("btn-in");
     const btnOut = document.getElementById("btn-out");
 
-    // --- IMAGE LOADING ---
-    function loadImages() {
-        imgCurr.src = `${TILE_PATH}/${zoomLevel}.png`;
+    function frameName(i) {
+        return `${FILE_PREFIX}${String(i).padStart(FILE_DIGITS, "0")}${FILE_EXT}`;
+    }
 
-        if (zoomLevel < MAX_ZOOM) {
+    function frameUrl(i) {
+        return `${TILE_PATH}/${frameName(i)}`;
+    }
+
+    function loadImages() {
+        imgCurr.src = frameUrl(zoomIndex);
+
+        if (zoomIndex < MAX_FRAME) {
             imgNext.style.display = "block";
-            imgNext.src = `${TILE_PATH}/${zoomLevel + 1}.png`;
+            imgNext.src = frameUrl(zoomIndex + 1);
         } else {
             imgNext.style.display = "none";
+            imgNext.src = "";
         }
     }
 
-    // Crossfade design:
-    // current level scales 2^f from 1..2
-    // next level scales 2^(f-1) from 0.5..1
-    // opacity: current 1-f, next f
+    // Crossfade + scale:
+    // - current frame scales by ratio^f   (1..ratio)
+    // - next frame scales by ratio^(f-1)  (1/ratio..1)
+    // - opacity crossfades
     function updateView() {
         const f = zoomFraction;
 
-        const sCurr = Math.pow(2, f);
-        const sNext = Math.pow(2, f - 1);
+        const sCurr = Math.pow(RATIO_PER_STEP, f);
+        const sNext = Math.pow(RATIO_PER_STEP, f - 1);
 
         imgCurr.style.transform = `scale(${sCurr})`;
         imgNext.style.transform = `scale(${sNext})`;
@@ -175,40 +196,41 @@
         imgCurr.style.opacity = String(1 - f);
         imgNext.style.opacity = String(f);
 
-        hudText.textContent = `Depth: ${(zoomLevel + f).toFixed(2)}  •  wheel / pinch / ↑ ↓`;
+        const depthLog2 = (zoomIndex + f) / STEPS_PER_OCTAVE;
+        hudText.textContent = `Depth: 2^${depthLog2.toFixed(3)}  •  wheel / pinch / ↑ ↓`;
     }
 
     function handleZoomCycle() {
         // Going deeper
-        while (zoomFraction >= 1.0 && zoomLevel < MAX_ZOOM) {
+        while (zoomFraction >= 1.0 && zoomIndex < MAX_FRAME) {
             zoomFraction -= 1.0;
-            zoomLevel++;
+            zoomIndex++;
 
             // Promote next -> current
             imgCurr.src = imgNext.src;
 
             // Load new next
-            if (zoomLevel < MAX_ZOOM) {
-                imgNext.src = `${TILE_PATH}/${zoomLevel + 1}.png`;
+            if (zoomIndex < MAX_FRAME) {
+                imgNext.src = frameUrl(zoomIndex + 1);
                 imgNext.style.display = "block";
             } else {
                 imgNext.style.display = "none";
+                imgNext.src = "";
             }
         }
 
         // Going back
         while (zoomFraction < 0.0) {
-            if (zoomLevel === 0) {
+            if (zoomIndex === 0) {
                 zoomFraction = 0.0;
                 break;
             }
             zoomFraction += 1.0;
-            zoomLevel--;
+            zoomIndex--;
 
-            // Reverse promotion:
-            // current becomes the "deeper" next layer, and we load shallower current.
+            // Reverse promotion
             imgNext.src = imgCurr.src;
-            imgCurr.src = `${TILE_PATH}/${zoomLevel}.png`;
+            imgCurr.src = frameUrl(zoomIndex);
             imgNext.style.display = "block";
         }
 
@@ -221,7 +243,7 @@
     // INPUTS
     // =========================
 
-    // --- Wheel: throttled to RAF for smoothness ---
+    // Wheel (RAF throttled)
     let wheelDelta = 0;
     let wheelRaf = false;
 
@@ -241,7 +263,7 @@
         }
     }, { passive: false });
 
-    // --- Keyboard arrows: hold-to-zoom ---
+    // Keyboard arrows: hold-to-zoom
     let keyDir = 0;      // +1 zoom in, -1 zoom out
     let keyRaf = null;
 
@@ -268,7 +290,7 @@
         if (e.code === "ArrowDown" && keyDir === -1) keyDir = 0;
     });
 
-    // --- On-screen buttons: press-and-hold ---
+    // On-screen buttons: press-and-hold
     function bindHold(button, dir) {
         let pressed = false;
 
@@ -289,14 +311,13 @@
         window.addEventListener("touchend", stop, { passive: true });
         window.addEventListener("touchcancel", stop, { passive: true });
 
-        // If user drags finger off button, still stop when they lift
         button.addEventListener("mouseleave", () => { if (pressed) stop(); });
     }
 
     bindHold(btnIn, +1);
     bindHold(btnOut, -1);
 
-    // --- Pinch zoom (2 fingers) ---
+    // Pinch zoom (2 fingers)
     let pinchStartDist = null;
 
     function dist(t1, t2) {
@@ -319,7 +340,7 @@
             // Convert scale ratio to base-2 zoom delta
             const dz = Math.log2(ratio);
 
-            // pinch out => zoom in (change sign if you prefer the opposite)
+            // pinch out => zoom in
             zoomFraction -= dz;
 
             pinchStartDist = d;
@@ -334,10 +355,19 @@
     // INIT
     // =========================
     loadImages();
-
-    // Make sure we start with consistent opacities/transforms
     zoomFraction = 0.0;
     updateView();
+
+    // Basic error hint (helps debugging wrong path / filenames)
+    imgCurr.addEventListener("error", () => {
+        hudText.textContent = `⚠️ Missing tile: ${frameUrl(zoomIndex)} (check TILE_PATH / MAX_FRAME)`;
+    });
+    imgNext.addEventListener("error", () => {
+        // only warn if we expected it
+        if (zoomIndex < MAX_FRAME) {
+            hudText.textContent = `⚠️ Missing tile: ${frameUrl(zoomIndex + 1)} (check MAX_FRAME)`;
+        }
+    });
 </script>
 </body>
 </html>

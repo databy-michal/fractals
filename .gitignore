@@ -5,9 +5,9 @@
 target/
 
 # --- Fractal Data (Crucial!) ---
-# Never commit the generated tiles. They are too many and too large.
+# Never commit the generated tiles_2nd_try. They are too many and too large.
 # We only want to keep the code that generates them.
-tiles/
+tiles_2nd_try/
 *.png
 
 # --- IDEs & Editors ---
