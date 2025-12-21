@@ -7,249 +7,199 @@ use std::path::Path;
 use std::str::FromStr;
 use std::time::Instant;
 
-// ------------------------------
-// OUTPUT / RENDER SETTINGS
-// ------------------------------
-const OUT_DIR: &str = "../tiles_2560x1440";
-
-// 2560×1440
+// =====================
+// CONFIG
+// =====================
 const WIDTH: u32 = 2560;
 const HEIGHT: u32 = 1440;
 
-// Seahorse valley center
-const CX_STR: &str = "-0.74364386269";
-const CY_STR: &str = "0.13182590271";
+// This is your "frame index" (0..=MAX_ZOOM). With STEPS_PER_OCTAVE=1 in index.html,
+// MAX_ZOOM is also your maximum 2^z zoom exponent.
+const MAX_ZOOM: u32 = 50;
 
-// integer octaves (2^z) from 0..MAX_ZOOM_EXP when FRAMES_PER_OCTAVE=1
-const MAX_ZOOM_EXP: u32 = 50;
+// Output folder
+const OUT_DIR: &str = "../tiles_2560x1440";
 
-// More frames per octave => smoother transitions.
-// NOTE: for *mathematically exact* deep-zoom stepping, keep this = 1.
-// For animation smoothness (at shallow zooms), 4 or 8 looks nice.
-const FRAMES_PER_OCTAVE: u32 = 1;
+// Seahorse Valley center (more digits than your original)
+const CX_STR: &str = "-0.743643887037151";
+const CY_STR: &str = "0.13182590420533";
 
-// Antialiasing: 1 = off, 2 = 2×2 supersampling (4 samples/pixel)
-const AA: u32 = 1;
+// Switch to DBig when f64 resolution gets risky.
+// With 2560px width, f64 is often ok until ~z 42-43; use 40 as conservative.
+const F64_MAX_ZOOM: u32 = 40;
 
-// Palette travel speed (iterations per palette segment)
-const SEGMENT_LEN: f64 = 30.0;
+// Filename format (matches your index.html frame_00000.png)
+const FILE_PREFIX: &str = "frame_";
+const FILE_DIGITS: usize = 5;
+const FILE_EXT: &str = ".png";
 
-// ------------------------------
-// HYBRID ENGINE SWITCH
-// ------------------------------
-// Use f64 for zoom_factor < 2^40  (i.e. depth_log2 < 40).
-// This matches the review suggestion and is conservative for 2560-wide images.
-const F64_FASTPATH_MAX_LOG2: f64 = 40.0;
+// =====================
+// COLOR PALETTE
+// =====================
+// Non-looping palette (your scheme)
+// We also FIX the mapping so it does NOT clamp to last color at deep zooms.
+const PALETTE_NONLOOP: [[u8; 3]; 5] = [
+    [0x1c, 0x00, 0x19], // #1c0019 (near-black purple)
+    [0x7c, 0x67, 0x99], // #7c6799 (medium purple)
+    [0xf2, 0x8c, 0x1f], // #f28c1f (dark orange)
+    [0xfe, 0xe4, 0x17], // #fee417 (gold)
+    [0x79, 0x68, 0x77], // #796877 (dim grey)
+];
 
-// ------------------------------
+// =====================
 // HEURISTICS
-// ------------------------------
-fn max_iter_for_depth(depth_log2: f64) -> usize {
-    // Scales with zoom depth. Tune if you want more/less detail.
-    let base = 420.0;
-    let per_octave = 90.0;
-    (base + per_octave * depth_log2.max(0.0)).round() as usize
+// =====================
+
+fn max_iter_for(z: u32) -> usize {
+    // Increase iterations with zoom so details don't “wash out”.
+    450usize + (z as usize) * 28usize
 }
 
-fn prec_digits_for_dbig(depth_log2: f64, max_dim: u32) -> usize {
-    // Precision needed is driven by pixel_step ~ 4 / (zoom * max_dim).
-    // digits ~ log10(zoom*max_dim) + safety_margin
-    // zoom = 2^depth -> log10(zoom) = depth*log10(2)
-    let safety_margin = 20.0;
-    let need = depth_log2.max(0.0) * std::f64::consts::LOG10_2 + (max_dim as f64).log10() + 2.0;
-    (safety_margin + need).ceil().max(30.0) as usize // floor at ~30 digits
+fn prec_digits_for(z: u32) -> usize {
+    // Only used in DBig path.
+    // Need grows ~ 0.301*z decimal digits (log10(2) per zoom), plus headroom.
+    let need = (0.30103_f64 * (z as f64)).ceil() as usize + 35usize;
+    need.max(50usize)
 }
 
-// ------------------------------
+// =====================
 // MAIN
-// ------------------------------
+// =====================
+
 fn main() {
     fs::create_dir_all(OUT_DIR).unwrap();
 
-    let total_frames: u32 = MAX_ZOOM_EXP * FRAMES_PER_OCTAVE;
+    for z in 0..=MAX_ZOOM {
+        let filename = format!(
+            "{FILE_PREFIX}{:0width$}{FILE_EXT}",
+            z,
+            width = FILE_DIGITS
+        );
+        let path = format!("{OUT_DIR}/{filename}");
 
-    println!(
-        "🧩 Rendering {} frames at {}×{} into {} (AA={}, frames/octave={})",
-        total_frames + 1,
-        WIDTH,
-        HEIGHT,
-        OUT_DIR,
-        AA,
-        FRAMES_PER_OCTAVE
-    );
-    println!(
-        "⚡ Hybrid mode: f64 for depth_log2 < {:.1}, DBig afterwards.",
-        F64_FASTPATH_MAX_LOG2
-    );
-
-    for frame in 0..=total_frames {
-        let depth_log2 = frame as f64 / FRAMES_PER_OCTAVE as f64;
-        let max_iter = max_iter_for_depth(depth_log2);
-
-        let path = format!("{}/frame_{:05}.png", OUT_DIR, frame);
         if Path::new(&path).exists() {
-            println!("⏭️  Skipping existing {}", path);
+            println!("⏭️  Skipping existing {path}");
             continue;
         }
 
+        let max_iter = max_iter_for(z);
+
+        println!("📸 Rendering z={z} ({WIDTH}x{HEIGHT}, max_iter={max_iter}) …");
         let t0 = Instant::now();
 
-        let img = if depth_log2 < F64_FASTPATH_MAX_LOG2 {
-            println!(
-                "📸 frame={} depth=2^{:.3} max_iter={}  => FAST f64",
-                frame, depth_log2, max_iter
-            );
-            render_f64(depth_log2, WIDTH, HEIGHT, max_iter, CX_STR, CY_STR)
+        let img = if z <= F64_MAX_ZOOM {
+            render_f64(z, max_iter)
         } else {
-            let prec = prec_digits_for_dbig(depth_log2, WIDTH.max(HEIGHT));
-            println!(
-                "📸 frame={} depth=2^{:.3} max_iter={}  => DEEP DBig (prec={} digits)",
-                frame, depth_log2, max_iter, prec
-            );
-            render_dbig(frame, depth_log2, WIDTH, HEIGHT, max_iter, prec, CX_STR, CY_STR)
+            render_dbig(z, max_iter)
         };
 
-        println!("⏱️  frame={} rendered in {:.2?}", frame, t0.elapsed());
+        println!("⏱️  z={z} rendered in {:.2?}", t0.elapsed());
         img.save(&path).unwrap();
-        println!("✅ Saved {}", path);
+        println!("✅ Saved {path}");
     }
 
-    println!("✅ Done!");
+    println!("✅ Done! Tiles generated in {OUT_DIR}");
 }
 
-// ------------------------------
+// =====================
 // FAST PATH (f64)
-// ------------------------------
-fn render_f64(
-    depth_log2: f64,
-    width: u32,
-    height: u32,
-    max_iter: usize,
-    cx_str: &str,
-    cy_str: &str,
-) -> RgbImage {
-    let cx: f64 = cx_str.parse().unwrap();
-    let cy: f64 = cy_str.parse().unwrap();
+// =====================
 
-    let zoom = 2.0_f64.powf(depth_log2);
+fn render_f64(z: u32, max_iter: usize) -> RgbImage {
+    let cx: f64 = CX_STR.parse().unwrap();
+    let cy: f64 = CY_STR.parse().unwrap();
 
-    let view_w = 4.0 / zoom;
-    let aspect = height as f64 / width as f64;
-    let view_h = view_w * aspect;
+    let zoom: f64 = 2.0_f64.powi(z as i32);
+    let view_w: f64 = 4.0_f64 / zoom;
 
-    let step_x = view_w / width as f64;
-    let step_y = view_h / height as f64;
+    // Keep aspect ratio correct
+    let aspect: f64 = (HEIGHT as f64) / (WIDTH as f64);
+    let view_h: f64 = view_w * aspect;
 
-    let start_x = cx - view_w / 2.0;
-    let start_y = cy - view_h / 2.0;
+    let dx: f64 = view_w / (WIDTH as f64);
+    let dy: f64 = view_h / (HEIGHT as f64);
 
-    let row_stride = (width as usize) * 3;
-    let mut buf = vec![0u8; (height as usize) * row_stride];
+    let start_x: f64 = cx - view_w * 0.5_f64;
+    let start_y: f64 = cy - view_h * 0.5_f64;
+
+    let row_stride = (WIDTH as usize) * 3usize;
+    let mut buf = vec![0u8; row_stride * (HEIGHT as usize)];
 
     buf.par_chunks_mut(row_stride)
         .enumerate()
-        .for_each(|(py_usize, row)| {
-            let py = py_usize as u32;
+        .for_each(|(py, row)| {
+            let y: f64 = start_y + (py as f64) * dy;
+            let mut x: f64 = start_x;
 
-            // pixel center y
-            let y_center = start_y + (py as f64 + 0.5) * step_y;
+            for px in 0..(WIDTH as usize) {
+                let it: f64 = mandelbrot_iter_f64(x, y, max_iter);
+                let rgb = get_color(it, max_iter).0;
 
-            for px in 0..width {
-                let x_center = start_x + (px as f64 + 0.5) * step_x;
-
-                let rgb = if AA == 2 {
-                    // 2×2 supersampling around the pixel center
-                    let ox = step_x * 0.25;
-                    let oy = step_y * 0.25;
-
-                    let c1 = get_color(mandelbrot_mu_f64(x_center - ox, y_center - oy, max_iter), max_iter);
-                    let c2 = get_color(mandelbrot_mu_f64(x_center + ox, y_center - oy, max_iter), max_iter);
-                    let c3 = get_color(mandelbrot_mu_f64(x_center - ox, y_center + oy, max_iter), max_iter);
-                    let c4 = get_color(mandelbrot_mu_f64(x_center + ox, y_center + oy, max_iter), max_iter);
-
-                    let r = ((c1[0] as u16 + c2[0] as u16 + c3[0] as u16 + c4[0] as u16) / 4) as u8;
-                    let g = ((c1[1] as u16 + c2[1] as u16 + c3[1] as u16 + c4[1] as u16) / 4) as u8;
-                    let b = ((c1[2] as u16 + c2[2] as u16 + c3[2] as u16 + c4[2] as u16) / 4) as u8;
-
-                    image::Rgb([r, g, b])
-                } else {
-                    get_color(mandelbrot_mu_f64(x_center, y_center, max_iter), max_iter)
-                };
-
-                let col = (px as usize) * 3;
+                let col = px * 3usize;
                 row[col] = rgb[0];
                 row[col + 1] = rgb[1];
                 row[col + 2] = rgb[2];
+
+                x += dx;
             }
         });
 
-    RgbImage::from_raw(width, height, buf).unwrap()
+    RgbImage::from_raw(WIDTH, HEIGHT, buf).unwrap()
 }
 
-fn mandelbrot_mu_f64(cx: f64, cy: f64, max_iter: usize) -> f64 {
-    let mut zx = 0.0_f64;
-    let mut zy = 0.0_f64;
+fn mandelbrot_iter_f64(cx: f64, cy: f64, max_iter: usize) -> f64 {
+    let mut zx: f64 = 0.0_f64;
+    let mut zy: f64 = 0.0_f64;
 
     for i in 0..max_iter {
-        let zx2 = zx * zx;
-        let zy2 = zy * zy;
-        let mag2 = zx2 + zy2;
+        let zx2: f64 = zx * zx;
+        let zy2: f64 = zy * zy;
+        let mag2: f64 = zx2 + zy2;
 
-        if mag2 > 4.0 {
-            // smooth coloring: mu = i + 1 - log2(log(|z|))
-            let log_zn = mag2.ln() / 2.0; // ln(|z|)
-            let nu = (log_zn / std::f64::consts::LN_2).ln() / std::f64::consts::LN_2;
-            return i as f64 + 1.0 - nu;
+        if mag2 > 4.0_f64 {
+            // Smooth coloring
+            let log_zn: f64 = mag2.ln() / 2.0_f64;
+            let nu: f64 = (log_zn / std::f64::consts::LN_2).ln() / std::f64::consts::LN_2;
+            return (i as f64) + 1.0_f64 - nu;
         }
 
-        let new_zx = zx2 - zy2 + cx;
-        zy = 2.0 * zx * zy + cy;
-        zx = new_zx;
+        let two_zx_zy: f64 = 2.0_f64 * zx * zy;
+        zx = zx2 - zy2 + cx;
+        zy = two_zx_zy + cy;
     }
 
     max_iter as f64
 }
 
-// ------------------------------
+// =====================
 // DEEP PATH (DBig)
-// ------------------------------
-fn render_dbig(
-    frame: u32,
-    depth_log2: f64,
-    width: u32,
-    height: u32,
-    max_iter: usize,
-    prec: usize,
-    cx_str: &str,
-    cy_str: &str,
-) -> RgbImage {
-    let cx: DBig = DBig::from_str(cx_str).unwrap().with_precision(prec).value();
-    let cy: DBig = DBig::from_str(cy_str).unwrap().with_precision(prec).value();
+// =====================
+
+fn render_dbig(z: u32, max_iter: usize) -> RgbImage {
+    let prec: usize = prec_digits_for(z);
+
+    let cx: DBig = DBig::from_str(CX_STR).unwrap().with_precision(prec).value();
+    let cy: DBig = DBig::from_str(CY_STR).unwrap().with_precision(prec).value();
 
     let two: DBig = DBig::from(2);
     let four: DBig = DBig::from(4);
 
-    // zoom_factor
-    let zoom_factor: DBig = if FRAMES_PER_OCTAVE == 1 {
-        two.powi(IBig::from(frame)).with_precision(prec).value()
-    } else {
-        // Approximate 2^(1/F) using f64, then lift to DBig (sufficient for "switch to DBig only at deep zooms")
-        let base_f64 = 2.0_f64.powf(1.0 / FRAMES_PER_OCTAVE as f64);
-        let base_str = format!("{:.80}", base_f64);
-        let base: DBig = DBig::from_str(&base_str).unwrap().with_precision(prec).value();
-        base.powi(IBig::from(frame)).with_precision(prec).value()
-    };
+    // FIX #2: powi expects IBig, not i64
+    let zoom: DBig = two
+        .powi(IBig::from(z))
+        .with_precision(prec)
+        .value();
 
-    // view_w = 4 / zoom
-    let view_w: DBig = (&four / &zoom_factor).with_precision(prec).value();
+    let view_w: DBig = (&four / &zoom).with_precision(prec).value();
 
-    // view_h = view_w * aspect
-    let aspect_str = format!("{:.40}", (height as f64) / (width as f64));
-    let aspect: DBig = DBig::from_str(&aspect_str).unwrap().with_precision(prec).value();
+    // aspect = HEIGHT / WIDTH (as DBig)
+    let aspect: DBig = (DBig::from(HEIGHT) / DBig::from(WIDTH))
+        .with_precision(prec)
+        .value();
     let view_h: DBig = (&view_w * &aspect).with_precision(prec).value();
 
-    let step_x: DBig = (&view_w / DBig::from(width)).with_precision(prec).value();
-    let step_y: DBig = (&view_h / DBig::from(height)).with_precision(prec).value();
+    let dx: DBig = (&view_w / DBig::from(WIDTH)).with_precision(prec).value();
+    let dy: DBig = (&view_h / DBig::from(HEIGHT)).with_precision(prec).value();
 
     let half_w: DBig = (&view_w / &two).with_precision(prec).value();
     let half_h: DBig = (&view_h / &two).with_precision(prec).value();
@@ -257,116 +207,92 @@ fn render_dbig(
     let start_x: DBig = (&cx - &half_w).with_precision(prec).value();
     let start_y: DBig = (&cy - &half_h).with_precision(prec).value();
 
-    let half_step_x: DBig = (&step_x / &two).with_precision(prec).value();
-    let half_step_y: DBig = (&step_y / &two).with_precision(prec).value();
-
-    let quarter_step_x: DBig = (&step_x / DBig::from(4)).with_precision(prec).value();
-    let quarter_step_y: DBig = (&step_y / DBig::from(4)).with_precision(prec).value();
-
-    let row_stride = (width as usize) * 3;
-    let mut buf = vec![0u8; (height as usize) * row_stride];
+    let row_stride = (WIDTH as usize) * 3usize;
+    let mut buf = vec![0u8; row_stride * (HEIGHT as usize)];
 
     buf.par_chunks_mut(row_stride)
         .enumerate()
-        .for_each(|(py_usize, row)| {
-            let py = py_usize as u32;
-
-            let y_center: DBig = (&start_y + (&step_y * DBig::from(py)) + &half_step_y)
+        .for_each(|(py, row)| {
+            let y: DBig = (&start_y + (&dy * DBig::from(py as u32)))
                 .with_precision(prec)
                 .value();
 
-            let mut x_center: DBig = (&start_x + &half_step_x).with_precision(prec).value();
+            let mut x: DBig = start_x.clone();
 
-            for px in 0..width {
-                let rgb = if AA == 2 {
-                    let x_m = (&x_center - &quarter_step_x).with_precision(prec).value();
-                    let x_p = (&x_center + &quarter_step_x).with_precision(prec).value();
-                    let y_m = (&y_center - &quarter_step_y).with_precision(prec).value();
-                    let y_p = (&y_center + &quarter_step_y).with_precision(prec).value();
+            for px in 0..(WIDTH as usize) {
+                let it: f64 = mandelbrot_iter_dbig(&x, &y, max_iter);
+                let rgb = get_color(it, max_iter).0;
 
-                    let c1 = get_color(mandelbrot_mu_dbig(&x_m, &y_m, max_iter), max_iter);
-                    let c2 = get_color(mandelbrot_mu_dbig(&x_p, &y_m, max_iter), max_iter);
-                    let c3 = get_color(mandelbrot_mu_dbig(&x_m, &y_p, max_iter), max_iter);
-                    let c4 = get_color(mandelbrot_mu_dbig(&x_p, &y_p, max_iter), max_iter);
-
-                    let r = ((c1[0] as u16 + c2[0] as u16 + c3[0] as u16 + c4[0] as u16) / 4) as u8;
-                    let g = ((c1[1] as u16 + c2[1] as u16 + c3[1] as u16 + c4[1] as u16) / 4) as u8;
-                    let b = ((c1[2] as u16 + c2[2] as u16 + c3[2] as u16 + c4[2] as u16) / 4) as u8;
-                    image::Rgb([r, g, b])
-                } else {
-                    get_color(mandelbrot_mu_dbig(&x_center, &y_center, max_iter), max_iter)
-                };
-
-                let col = (px as usize) * 3;
+                let col = px * 3usize;
                 row[col] = rgb[0];
                 row[col + 1] = rgb[1];
                 row[col + 2] = rgb[2];
 
-                x_center += &step_x;
+                x += &dx;
             }
         });
 
-    RgbImage::from_raw(width, height, buf).unwrap()
+    RgbImage::from_raw(WIDTH, HEIGHT, buf).unwrap()
 }
 
-fn mandelbrot_mu_dbig(cx: &DBig, cy: &DBig, max_iter: usize) -> f64 {
-    let mut zx = DBig::ZERO;
-    let mut zy = DBig::ZERO;
-    let mut zx2 = DBig::ZERO;
-    let mut zy2 = DBig::ZERO;
+fn mandelbrot_iter_dbig(cx: &DBig, cy: &DBig, max_iter: usize) -> f64 {
+    let mut zx: DBig = DBig::ZERO;
+    let mut zy: DBig = DBig::ZERO;
 
-    let four = DBig::from(4);
-    let two = DBig::from(2);
+    let two: DBig = DBig::from(2);
+    let four: DBig = DBig::from(4);
 
     for i in 0..max_iter {
-        let mag2 = &zx2 + &zy2;
+        let zx2: DBig = &zx * &zx;
+        let zy2: DBig = &zy * &zy;
+        let mag2: DBig = &zx2 + &zy2;
+
         if mag2 > four {
-            // escape happens near ~4, so f64 conversion here is fine for smooth coloring
-            let norm_sqr = mag2.to_f64().value();
-            let log_zn = norm_sqr.ln() / 2.0;
-            let nu = (log_zn / std::f64::consts::LN_2).ln() / std::f64::consts::LN_2;
-            return i as f64 + 1.0 - nu;
+            // Smooth coloring: convert only the magnitude to f64
+            let norm: f64 = mag2.to_f64().value();
+            let log_zn: f64 = norm.ln() / 2.0_f64;
+            let nu: f64 = (log_zn / std::f64::consts::LN_2).ln() / std::f64::consts::LN_2;
+            return (i as f64) + 1.0_f64 - nu;
         }
 
-        let zx_new = &zx2 - &zy2 + cx;
+        // z = z^2 + c
+        let zx_new: DBig = &zx2 - &zy2 + cx;
         zy = (&zx * &zy * &two) + cy;
         zx = zx_new;
-
-        zx2 = &zx * &zx;
-        zy2 = &zy * &zy;
     }
 
     max_iter as f64
 }
 
-// ------------------------------
-// COLORING (unchanged palette idea)
-// ------------------------------
-const PALETTE_NONLOOP: [[u8; 3]; 5] = [
-    [0x1c, 0x00, 0x19], // #1c0019
-    [0x7c, 0x67, 0x99], // #7c6799
-    [0xf2, 0x8c, 0x1f], // #f28c1f
-    [0xfe, 0xe4, 0x17], // #fee417
-    [0x79, 0x68, 0x77], // #796877
-];
+// =====================
+// COLOR MAPPING (IMPORTANT)
+// =====================
 
 fn get_color(iter: f64, max_iter: usize) -> image::Rgb<u8> {
+    // Interior: near-black purple
     if iter >= max_iter as f64 {
-        return image::Rgb([0x1c, 0x00, 0x19]);
+        return image::Rgb(PALETTE_NONLOOP[0]);
     }
 
-    let pos = (iter / SEGMENT_LEN).clamp(0.0, (PALETTE_NONLOOP.len() - 1) as f64);
+    // Normalize iteration into [0..1] relative to max_iter
+    let mut t: f64 = (iter / (max_iter as f64)).clamp(0.0_f64, 1.0_f64);
 
-    let i1 = pos.floor() as usize;
-    let i2 = (i1 + 1).min(PALETTE_NONLOOP.len() - 1);
-    let t = pos - (i1 as f64);
+    // Contrast curve: <1 pushes more colors into mid-range iterations
+    t = t.powf(0.70_f64);
+
+    let last: f64 = (PALETTE_NONLOOP.len() - 1) as f64;
+    let pos: f64 = t * last;
+
+    let i1: usize = pos.floor() as usize;
+    let i2: usize = (i1 + 1).min(PALETTE_NONLOOP.len() - 1);
+    let lerp: f64 = pos - (i1 as f64);
 
     let c1 = PALETTE_NONLOOP[i1];
     let c2 = PALETTE_NONLOOP[i2];
 
-    let r = (c1[0] as f64 * (1.0 - t) + c2[0] as f64 * t).round() as u8;
-    let g = (c1[1] as f64 * (1.0 - t) + c2[1] as f64 * t).round() as u8;
-    let b = (c1[2] as f64 * (1.0 - t) + c2[2] as f64 * t).round() as u8;
+    let r: u8 = (c1[0] as f64 * (1.0_f64 - lerp) + c2[0] as f64 * lerp).round() as u8;
+    let g: u8 = (c1[1] as f64 * (1.0_f64 - lerp) + c2[1] as f64 * lerp).round() as u8;
+    let b: u8 = (c1[2] as f64 * (1.0_f64 - lerp) + c2[2] as f64 * lerp).round() as u8;
 
     image::Rgb([r, g, b])
 }

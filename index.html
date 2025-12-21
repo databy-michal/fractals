@@ -28,7 +28,7 @@
             transform: translate(-50%, -50%);
 
             /* Fit within viewport while keeping 16:9 */
-            width: min(95vw, calc(95vh * (16 / 9)), 2560px);
+            width: min(95vw, calc(95vh * 16 / 9), 2560px);
             aspect-ratio: 16 / 9;
             height: auto;
         }
@@ -142,7 +142,7 @@
     // If Rust: MAX_ZOOM_EXP=10 and FRAMES_PER_OCTAVE=1 => MAX_FRAME = 10
     // If Rust: MAX_ZOOM_EXP=10 and FRAMES_PER_OCTAVE=4 => MAX_FRAME = 40
     const STEPS_PER_OCTAVE = 1;  // Rust: FRAMES_PER_OCTAVE
-    const MAX_FRAME = 10;        // Rust: MAX_ZOOM_EXP * FRAMES_PER_OCTAVE
+    const MAX_FRAME = 40;        // Rust: MAX_ZOOM_EXP * FRAMES_PER_OCTAVE
 
     // Each consecutive frame is zoomed by ratio = 2^(1/STEPS_PER_OCTAVE)
     const RATIO_PER_STEP = Math.pow(2, 1 / STEPS_PER_OCTAVE);
