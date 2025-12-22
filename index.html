@@ -187,17 +187,26 @@
     function updateView() {
         const f = zoomFraction;
 
+        // 1. Calculate Scale (unchanged)
         const sCurr = Math.pow(RATIO_PER_STEP, f);
         const sNext = Math.pow(RATIO_PER_STEP, f - 1);
 
         imgCurr.style.transform = `scale(${sCurr})`;
         imgNext.style.transform = `scale(${sNext})`;
 
-        imgCurr.style.opacity = String(1 - f);
-        imgNext.style.opacity = String(f);
+        // 2. NEW: Trigonometric Opacity ("Energy Preserving")
+        // This keeps the image brighter during the crossover.
+        // cos(0) = 1, cos(PI/2) = 0
+        // sin(0) = 0, sin(PI/2) = 1
+        const opacityCurr = Math.cos(f * Math.PI * 0.5);
+        const opacityNext = Math.sin(f * Math.PI * 0.5);
 
+        imgCurr.style.opacity = opacityCurr.toFixed(4);
+        imgNext.style.opacity = opacityNext.toFixed(4);
+
+        // HUD (unchanged)
         const depthLog2 = (zoomIndex + f) / STEPS_PER_OCTAVE;
-        hudText.textContent = `Depth: 2^${depthLog2.toFixed(3)}  •  wheel / pinch / ↑ ↓`;
+        hudText.textContent = `Depth: 2^${depthLog2.toFixed(3)}   •   wheel / pinch / ↑ ↓`;
     }
 
     function handleZoomCycle() {
