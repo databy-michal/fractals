@@ -1,3 +1,11 @@
+use indicatif::{ProgressBar, ProgressStyle};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, AtomicUsize, Ordering},
+};
+use std::thread;
+use std::time::Duration;
+
 use dashu::float::DBig;
 use dashu::integer::IBig;
 use image::RgbImage;
@@ -28,7 +36,7 @@ const CY_STR: &str = "0.13182590420533";
 // Why? f64 has ~15 decimal digits of precision.
 // At z=28, we use about 9 digits just for coordinates, leaving only 6 for the math.
 // Going much further causes the "black screen" or "blocky pixel" errors you saw.
-const F64_MAX_ZOOM: u32 = 50;
+const F64_MAX_ZOOM: u32 = 37;
 
 // Filename settings
 const FILE_PREFIX: &str = "frame_";
@@ -202,7 +210,9 @@ fn render_dbig(z: u32, max_iter: usize, prec: usize) -> RgbImage {
     let view_w = (&four / &zoom).with_precision(prec).value();
 
     // aspect ratio
-    let aspect = (DBig::from(HEIGHT) / DBig::from(WIDTH)).with_precision(prec).value();
+    let aspect = (DBig::from(HEIGHT) / DBig::from(WIDTH))
+        .with_precision(prec)
+        .value();
     let view_h = (&view_w * &aspect).with_precision(prec).value();
 
     let dx = (&view_w / DBig::from(WIDTH)).with_precision(prec).value();
@@ -211,6 +221,42 @@ fn render_dbig(z: u32, max_iter: usize, prec: usize) -> RgbImage {
     let start_x = (&cx - (&view_w / &two)).with_precision(prec).value();
     let start_y = (&cy - (&view_h / &two)).with_precision(prec).value();
 
+    // -------------------------
+    // Progress bar (cheap)
+    // -------------------------
+    let pb = ProgressBar::new(HEIGHT as u64);
+    pb.set_style(
+        ProgressStyle::with_template(
+            "{msg} {bar:40} {pos:>4}/{len:4}  ETA {eta}  ({per_sec})",
+        )
+            .unwrap()
+            .progress_chars("=>-"),
+    );
+    pb.set_message(format!("DBig z={z}"));
+
+    let done_rows = Arc::new(AtomicUsize::new(0));
+    let stop_flag = Arc::new(AtomicBool::new(false));
+
+    // UI updater thread: reads atomics, updates bar occasionally
+    let pb_ui = pb.clone();
+    let done_ui = done_rows.clone();
+    let stop_ui = stop_flag.clone();
+
+    let ui_handle = thread::spawn(move || {
+        while !stop_ui.load(Ordering::Relaxed) {
+            let d = done_ui.load(Ordering::Relaxed) as u64;
+            pb_ui.set_position(d);
+            thread::sleep(Duration::from_millis(120)); // ~8 updates/sec
+        }
+        // final update
+        let d = done_ui.load(Ordering::Relaxed) as u64;
+        pb_ui.set_position(d);
+        pb_ui.finish_and_clear();
+    });
+
+    // -------------------------
+    // Render
+    // -------------------------
     let row_stride = (WIDTH as usize) * 3;
     let mut buf = vec![0u8; row_stride * (HEIGHT as usize)];
 
@@ -235,10 +281,18 @@ fn render_dbig(z: u32, max_iter: usize, prec: usize) -> RgbImage {
 
                 x += &dx;
             }
+
+            // One cheap atomic increment per completed row
+            done_rows.fetch_add(1, Ordering::Relaxed);
         });
+
+    // Stop UI thread + join
+    stop_flag.store(true, Ordering::Relaxed);
+    let _ = ui_handle.join();
 
     RgbImage::from_raw(WIDTH, HEIGHT, buf).unwrap()
 }
+
 
 fn mandelbrot_iter_dbig(cx: &DBig, cy: &DBig, max_iter: usize) -> f64 {
     let mut zx = DBig::ZERO;
