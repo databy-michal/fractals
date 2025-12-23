@@ -5,96 +5,109 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>Deep Dive Mandelbrot</title>
     <style>
-        :root{
+        :root {
             --hud-bg: rgba(0,0,0,0.35);
             --hud-fg: rgba(255,255,255,0.85);
             --btn-bg: rgba(255,255,255,0.10);
             --btn-bg-hover: rgba(255,255,255,0.18);
             --btn-border: rgba(255,255,255,0.20);
         }
-        body{ margin:0; background:#000; overflow:hidden; touch-action:none; }
 
-        #stage{
-            position:absolute;
-            top:50%; left:50%;
-            transform:translate(-50%, -50%);
-            width:min(95vw, calc(95vh * 16 / 9), 2560px);
-            aspect-ratio:16 / 9;
-            height:auto;
+        body {
+            margin: 0;
+            background: #000;
+            overflow: hidden;
+            touch-action: none;
         }
 
-        .layer{
-            position:absolute;
-            inset:0;
-            width:100%;
-            height:100%;
-            transform-origin:50% 50%;
-            will-change:transform, opacity;
-            user-select:none;
-            -webkit-user-drag:none;
-            image-rendering:auto;
-            object-fit:contain;
-            background:#000; /* prevents “grey” flashes */
+        #stage {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: min(95vw, calc(95vh * 16 / 9), 2560px);
+            aspect-ratio: 16 / 9;
+            height: auto;
         }
 
-        #hud{
-            position:fixed;
-            left:0; right:0;
-            bottom:18px;
-            display:flex;
-            justify-content:center;
-            pointer-events:none;
-            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono","Courier New", monospace;
-            color:var(--hud-fg);
-            text-transform:uppercase;
-            letter-spacing:1.5px;
-            font-size:14px;
+        .layer {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            transform-origin: 50% 50%;
+            will-change: transform, opacity;
+            user-select: none;
+            -webkit-user-drag: none;
+            image-rendering: auto;
+            object-fit: contain;
+            background: #000; /* prevents any “transparent” flash */
         }
-        #hud .pill{
-            background:var(--hud-bg);
-            padding:10px 14px;
-            border-radius:999px;
+
+        #hud {
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 18px;
+            display: flex;
+            justify-content: center;
+            pointer-events: none;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+            color: var(--hud-fg);
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            font-size: 14px;
+        }
+
+        #hud .pill {
+            background: var(--hud-bg);
+            padding: 10px 14px;
+            border-radius: 999px;
             backdrop-filter: blur(6px);
             -webkit-backdrop-filter: blur(6px);
-            display:inline-flex;
-            gap:10px;
-            align-items:center;
+            display: inline-flex;
+            gap: 10px;
+            align-items: center;
         }
 
-        #controls{
-            position:fixed;
-            right:16px;
-            top:50%;
-            transform:translateY(-50%);
-            display:flex;
-            flex-direction:column;
-            gap:10px;
-            z-index:10;
-            pointer-events:auto;
+        #controls {
+            position: fixed;
+            right: 16px;
+            top: 50%;
+            transform: translateY(-50%);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            z-index: 10;
+            pointer-events: auto;
         }
-        .btn{
-            width:52px; height:52px;
-            border-radius:14px;
-            border:1px solid var(--btn-border);
-            background:var(--btn-bg);
-            color:rgba(255,255,255,0.9);
-            font-size:18px;
-            display:grid;
-            place-items:center;
-            cursor:pointer;
-            user-select:none;
-            -webkit-tap-highlight-color:transparent;
+
+        .btn {
+            width: 52px;
+            height: 52px;
+            border-radius: 14px;
+            border: 1px solid var(--btn-border);
+            background: var(--btn-bg);
+            color: rgba(255,255,255,0.9);
+            font-size: 18px;
+            display: grid;
+            place-items: center;
+            cursor: pointer;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
         }
-        .btn:active{ transform:scale(0.98); }
-        .btn:hover{ background:var(--btn-bg-hover); }
-        @media (min-width: 900px){ #controls{ opacity:0.75; } }
+        .btn:active { transform: scale(0.98); }
+        .btn:hover { background: var(--btn-bg-hover); }
+
+        @media (min-width: 900px) {
+            #controls { opacity: 0.75; }
+        }
     </style>
 </head>
 <body>
-
 <div id="stage" aria-label="Fractal stage (fixed center)">
-    <img id="img-a" class="layer" src="" alt="" decoding="async" />
-    <img id="img-b" class="layer" src="" alt="" decoding="async" />
+    <img id="img-next" class="layer" alt="" />
+    <img id="img-curr" class="layer" alt="" />
 </div>
 
 <div id="controls" aria-label="Zoom controls">
@@ -103,12 +116,14 @@
 </div>
 
 <div id="hud">
-    <div class="pill"><span id="hud-text">Loading…</span></div>
+    <div class="pill">
+        <span id="hud-text">Loading…</span>
+    </div>
 </div>
 
 <script>
     // =========================
-    // Infinite-loop Mandelbrot viewer (frame tiles)
+    // Infinite-loop Mandelbrot viewer (wraps frames smoothly)
     // =========================
 
     // --- CONFIG ---
@@ -117,160 +132,146 @@
     const FILE_DIGITS = 5;
     const FILE_EXT    = ".png";
 
-    const STEPS_PER_OCTAVE = 1;   // must match generator
-    const MAX_FRAME = 57;         // <-- IMPORTANT: set to LAST REAL FRAME (exclude seam-copy if you had it!)
-
-    const FRAME_COUNT = MAX_FRAME + 1;
+    // If each file is one "zoom step", keep this 1.
+    // (If you later generate 4 frames per octave, set STEPS_PER_OCTAVE=4.)
+    const STEPS_PER_OCTAVE = 1;
     const RATIO_PER_STEP = Math.pow(2, 1 / STEPS_PER_OCTAVE);
 
-    // State:
-    // zoomIndex: integer frame id [0..MAX_FRAME] (wrapped)
-    // zoomFraction: [0,1) crossfade between zoomIndex and zoomIndex+1 (wrapped)
-    let zoomIndex = 0;
-    let zoomFraction = 0.0;
+    // You said you now have frame_00000..frame_00056
+    const FIRST_FRAME = 0;
+    const LAST_FRAME  = 56;
 
-    // how many full loops deep (+) or shallow (-) you went, for HUD continuity
-    let cycle = 0;
+    // OPTIONAL (recommended):
+    // If you have pure-black frames that make the seam obvious,
+    // remove them from playback here (keep files on disk, just don't show them).
+    //
+    // Example: if frames 46 and 47 are pure black, you can skip one:
+    // const PLAY_FRAMES = [...range(0,45), 47, ...range(48,56)];
+    //
+    // Default: play everything
+    const PLAY_FRAMES = range(FIRST_FRAME, LAST_FRAME);
 
-    // DOM
-    const layerA = document.getElementById("img-a");
-    const layerB = document.getElementById("img-b");
+    // 1x1 transparent pixel avoids broken “image icon” during swaps
+    const BLANK_SRC = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
+
+    // --- DOM ---
+    const imgCurr = document.getElementById("img-curr");
+    const imgNext = document.getElementById("img-next");
     const hudText = document.getElementById("hud-text");
     const btnIn = document.getElementById("btn-in");
     const btnOut = document.getElementById("btn-out");
 
-    // We'll treat "currLayer" and "nextLayer" as references we can swap (no DOM swapping needed)
-    let currLayer = layerA;
-    let nextLayer = layerB;
-
-    function wrap(i) {
-        // proper modulo for negatives
-        return ((i % FRAME_COUNT) + FRAME_COUNT) % FRAME_COUNT;
-    }
+    imgCurr.src = BLANK_SRC;
+    imgNext.src = BLANK_SRC;
 
     function frameName(i) {
         return `${FILE_PREFIX}${String(i).padStart(FILE_DIGITS, "0")}${FILE_EXT}`;
     }
-
-    function frameUrl(i) {
-        return `${TILE_PATH}/${frameName(wrap(i))}`;
+    function frameUrlByIndexNumber(n) {
+        return `${TILE_PATH}/${frameName(n)}`;
+    }
+    function urlForPlayPos(playPosInt) {
+        const idx = PLAY_FRAMES[mod(playPosInt, PLAY_FRAMES.length)];
+        return frameUrlByIndexNumber(idx);
     }
 
-    // --- Preload cache (prevents broken icon on wrap) ---
-    const preloadCache = new Map(); // idx -> Promise<void>
-
-    function preload(idx) {
-        idx = wrap(idx);
-        if (preloadCache.has(idx)) return preloadCache.get(idx);
+    // --- Preload cache ---
+    const cache = new Map(); // url -> Promise<url>
+    function preload(url) {
+        if (cache.has(url)) return cache.get(url);
 
         const p = new Promise((resolve, reject) => {
             const im = new Image();
-            im.onload = () => resolve();
-            im.onerror = () => reject(new Error(`Missing ${frameName(idx)}`));
-            im.src = frameUrl(idx);
+            im.decoding = "async";
+            im.onload = async () => {
+                // decode() is nicer when available; ignore failures
+                if (im.decode) { try { await im.decode(); } catch (_) {} }
+                resolve(url);
+            };
+            im.onerror = () => reject(new Error("Failed to load " + url));
+            im.src = url;
         });
 
-        preloadCache.set(idx, p);
+        cache.set(url, p);
         return p;
     }
 
-    async function setLayerToIndex(imgEl, idx) {
-        idx = wrap(idx);
-        // hide until we know it exists (prevents broken icon flashing)
-        imgEl.style.visibility = "hidden";
+    // --- State ---
+    // virtualPos moves continuously, wraps, and we derive the two visible frames from it
+    let virtualPos = 0.0;  // 0..PLAY_FRAMES.length (wraps)
+    let lastBase = null;
+    let swapToken = 0;
+
+    async function setSourcesForBase(baseInt) {
+        const token = ++swapToken;
+
+        const currUrl = urlForPlayPos(baseInt);
+        const nextUrl = urlForPlayPos(baseInt + 1);
+
         try {
-            await preload(idx);
-            imgEl.src = frameUrl(idx);
-            imgEl.style.visibility = "visible";
+            const [u1, u2] = await Promise.all([preload(currUrl), preload(nextUrl)]);
+            if (token !== swapToken) return;
+
+            imgCurr.src = u1;
+            imgNext.src = u2;
+
+            // Prefetch one more ahead to reduce seam hiccups
+            preload(urlForPlayPos(baseInt + 2)).catch(() => {});
         } catch (e) {
-            // keep hidden; show a HUD warning
-            imgEl.src = "";
-            imgEl.style.visibility = "hidden";
-            hudText.textContent = `⚠️ Missing tile: ${frameName(idx)} (check MAX_FRAME / folder)`;
+            hudText.textContent = `⚠️ ${String(e.message || e)}`;
+            // keep showing whatever was last valid
         }
-    }
-
-    async function ensureSources() {
-        const nextIdx = wrap(zoomIndex + 1);
-        // preload a bit ahead for smoothness
-        preload(zoomIndex);
-        preload(nextIdx);
-        preload(wrap(zoomIndex + 2));
-        preload(wrap(zoomIndex - 1));
-
-        await Promise.all([
-            setLayerToIndex(currLayer, zoomIndex),
-            setLayerToIndex(nextLayer, nextIdx),
-        ]);
     }
 
     function updateView() {
-        const f = zoomFraction;
+        // keep virtualPos bounded to avoid floating drift
+        const len = PLAY_FRAMES.length;
+        while (virtualPos < 0) virtualPos += len;
+        while (virtualPos >= len) virtualPos -= len;
 
-        // scale rules (same as you used)
+        const base = Math.floor(virtualPos);
+        const f = virtualPos - base;
+
+        // load sources when we cross into a new base frame
+        if (base !== lastBase) {
+            lastBase = base;
+            setSourcesForBase(base);
+        }
+
+        // scale blend
         const sCurr = Math.pow(RATIO_PER_STEP, f);
         const sNext = Math.pow(RATIO_PER_STEP, f - 1);
 
-        currLayer.style.transform = `scale(${sCurr})`;
-        nextLayer.style.transform = `scale(${sNext})`;
+        imgCurr.style.transform = `scale(${sCurr})`;
+        imgNext.style.transform = `scale(${sNext})`;
 
-        // energy-preserving crossfade
+        // “energy preserving” crossfade
         const opacityCurr = Math.cos(f * Math.PI * 0.5);
         const opacityNext = Math.sin(f * Math.PI * 0.5);
 
-        currLayer.style.opacity = opacityCurr.toFixed(4);
-        nextLayer.style.opacity = opacityNext.toFixed(4);
+        imgCurr.style.opacity = opacityCurr.toFixed(4);
+        imgNext.style.opacity = opacityNext.toFixed(4);
 
-        // show continuous depth across cycles
-        const continuousSteps = cycle * FRAME_COUNT + zoomIndex + f;
-        const depthLog2 = continuousSteps / STEPS_PER_OCTAVE;
-
-        hudText.textContent = `Depth: 2^${depthLog2.toFixed(3)}   •   wheel / pinch / ↑ ↓`;
+        // HUD: show which underlying file indices we're between
+        const currIdx = PLAY_FRAMES[mod(base, len)];
+        const nextIdx = PLAY_FRAMES[mod(base + 1, len)];
+        const depthLog2 = (currIdx + f) / STEPS_PER_OCTAVE;
+        hudText.textContent = `Depth: 2^${depthLog2.toFixed(3)}   •   ${currIdx} → ${nextIdx}`;
     }
 
-    async function handleZoomCycle() {
-        // advance forward
-        while (zoomFraction >= 1.0) {
-            zoomFraction -= 1.0;
-
-            const prev = zoomIndex;
-            zoomIndex = wrap(zoomIndex + 1);
-
-            // detect wrap for HUD continuity
-            if (prev === MAX_FRAME && zoomIndex === 0) cycle++;
-
-            // Promote: swap layer roles
-            [currLayer, nextLayer] = [nextLayer, currLayer];
-
-            // Load new "next"
-            await setLayerToIndex(nextLayer, wrap(zoomIndex + 1));
-        }
-
-        // go backward
-        while (zoomFraction < 0.0) {
-            zoomFraction += 1.0;
-
-            const prev = zoomIndex;
-            zoomIndex = wrap(zoomIndex - 1);
-
-            if (prev === 0 && zoomIndex === MAX_FRAME) cycle--;
-
-            // Promote reverse: swap, then reload proper sources
-            [currLayer, nextLayer] = [nextLayer, currLayer];
-
-            await setLayerToIndex(currLayer, zoomIndex);
-            await setLayerToIndex(nextLayer, wrap(zoomIndex + 1));
-        }
-
-        zoomFraction = Math.max(0.0, Math.min(0.999999, zoomFraction));
-        updateView();
+    // --- Helpers ---
+    function mod(n, m) { return ((n % m) + m) % m; }
+    function range(a, b) {
+        const out = [];
+        for (let i = a; i <= b; i++) out.push(i);
+        return out;
     }
 
     // =========================
     // INPUTS
     // =========================
 
-    // Wheel
+    // Wheel (RAF throttled)
     let wheelDelta = 0;
     let wheelRaf = false;
 
@@ -280,35 +281,39 @@
 
         if (!wheelRaf) {
             wheelRaf = true;
-            requestAnimationFrame(async () => {
+            requestAnimationFrame(() => {
                 wheelRaf = false;
+
+                // tune: smaller = slower zoom
                 const sensitivity = 0.0015;
-                zoomFraction += wheelDelta * sensitivity;
+
+                // same direction as your previous version:
+                // scroll down (positive deltaY) => goes forward in frames
+                virtualPos += wheelDelta * sensitivity;
                 wheelDelta = 0;
-                await handleZoomCycle();
+
+                updateView();
             });
         }
     }, { passive: false });
 
-    // Keyboard hold
+    // Keyboard hold-to-zoom
     let keyDir = 0;
     let keyRaf = null;
 
-    async function keyLoop() {
+    function keyLoop() {
         if (keyDir === 0) { keyRaf = null; return; }
-        const speed = 0.02;
-        zoomFraction += keyDir * speed;
-        await handleZoomCycle();
+        const speed = 0.02; // steps per frame
+        virtualPos += keyDir * speed;
+        updateView();
         keyRaf = requestAnimationFrame(keyLoop);
     }
 
     window.addEventListener("keydown", (e) => {
         if (e.code === "ArrowUp") {
-            keyDir = +1;
-            if (!keyRaf) keyLoop();
+            keyDir = +1; if (!keyRaf) keyLoop();
         } else if (e.code === "ArrowDown") {
-            keyDir = -1;
-            if (!keyRaf) keyLoop();
+            keyDir = -1; if (!keyRaf) keyLoop();
         }
     });
 
@@ -317,11 +322,19 @@
         if (e.code === "ArrowDown" && keyDir === -1) keyDir = 0;
     });
 
-    // Buttons hold
+    // On-screen buttons
     function bindHold(button, dir) {
         let pressed = false;
-        const start = () => { pressed = true; keyDir = dir; if (!keyRaf) keyLoop(); };
-        const stop  = () => { pressed = false; if (keyDir === dir) keyDir = 0; };
+
+        const start = () => {
+            pressed = true;
+            keyDir = dir;
+            if (!keyRaf) keyLoop();
+        };
+        const stop = () => {
+            pressed = false;
+            if (keyDir === dir) keyDir = 0;
+        };
 
         button.addEventListener("mousedown", start);
         window.addEventListener("mouseup", stop);
@@ -332,10 +345,11 @@
 
         button.addEventListener("mouseleave", () => { if (pressed) stop(); });
     }
+
     bindHold(btnIn, +1);
     bindHold(btnOut, -1);
 
-    // Pinch
+    // Pinch zoom
     let pinchStartDist = null;
     function dist(t1, t2) {
         const dx = t1.clientX - t2.clientX;
@@ -352,9 +366,12 @@
             const d = dist(e.touches[0], e.touches[1]);
             const ratio = d / pinchStartDist;
             const dz = Math.log2(ratio);
-            zoomFraction -= dz;
+
+            // pinch out => zoom in (same as your previous: subtract dz)
+            virtualPos -= dz;
+
             pinchStartDist = d;
-            handleZoomCycle();
+            updateView();
         }
     }, { passive: true });
 
@@ -364,15 +381,11 @@
     // =========================
     // INIT
     // =========================
-    (async () => {
-        // start clean
-        zoomIndex = 0;
-        zoomFraction = 0.0;
-        cycle = 0;
+    // start at the “original” first frame
+    virtualPos = 0.0;
 
-        await ensureSources();
-        updateView();
-    })();
+    // preload initial pair + render
+    setSourcesForBase(0).finally(() => updateView());
 </script>
 </body>
 </html>
