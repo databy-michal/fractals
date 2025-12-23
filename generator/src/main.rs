@@ -1,7 +1,7 @@
 use indicatif::{ProgressBar, ProgressStyle};
 use std::sync::{
-    Arc,
     atomic::{AtomicBool, AtomicUsize, Ordering},
+    Arc,
 };
 use std::thread;
 use std::time::Duration;
@@ -21,23 +21,32 @@ use std::time::Instant;
 const WIDTH: u32 = 2560;
 const HEIGHT: u32 = 1440;
 
-// Deepest frame you want to generate right now (your “barrier”)
+// Deepest “main” frame you already have (your barrier)
 const MAIN_MAX_ZOOM: u32 = 45;
 
-// Output folder
-const OUT_DIR: &str = "../tiles_2560x1440";
+// Default output folder (we also auto-detect if this is wrong)
+const DEFAULT_OUT_DIR: &str = "../tiles_2560x1440";
 
 // Center (keep as strings for DBig parsing)
 const CX_STR: &str = "-0.743643887037151";
 const CY_STR: &str = "0.13182590420533";
 
-// Switch to DBig when needed for main zooms
+// Switch to DBig for main zooms if we *ever* rebuild them
 const F64_MAX_ZOOM: u32 = 37;
 
 // Filename settings
 const FILE_PREFIX: &str = "frame_";
 const FILE_DIGITS: usize = 5;
 const FILE_EXT: &str = ".png";
+
+// =====================
+// BEHAVIOR SWITCHES
+// =====================
+
+// IMPORTANT:
+// - If you already have frame_00000..frame_00045 and you only want the appended prelude,
+//   keep this FALSE (default). Then it will NEVER start DBig rendering again by accident.
+const ALLOW_REBUILD_MAIN_IF_MISSING: bool = false;
 
 // =====================
 // LOOP PRELUDE (APPENDED TAIL)
@@ -47,10 +56,9 @@ const FILE_EXT: &str = ".png";
 const PRELUDE_BLACK_FRAMES: u32 = 6;
 
 // Zoomed-out growth frames use exponent in base-2 zoom:
-// exp=-7 is far zoomed-out (tiny set), exp=-1 is close-ish.
-// Then wrap to exp=0 which is exactly your frame_00000.
+// exp=-7 is far zoomed-out (tiny set), exp=0 matches your frame_00000 view scale.
 const PRELUDE_MIN_EXP: i32 = -7;
-const PRELUDE_MAX_EXP: i32 = -1;
+const PRELUDE_MAX_EXP: i32 = 0;
 
 // cheap iterations for zoomed-out prelude (fast)
 const PRELUDE_MAX_ITER: usize = 260;
@@ -69,7 +77,6 @@ const PALETTE: [[u8; 3]; 5] = [
 // =====================
 // HEURISTICS
 // =====================
-
 fn max_iter_for(z: u32) -> usize {
     450 + (z as usize) * 50
 }
@@ -82,80 +89,136 @@ fn prec_digits_for(z: u32) -> usize {
 }
 
 // =====================
-// MAIN
+// PATH HELPERS (auto-detect out dir)
 // =====================
-
-fn main() {
-    fs::create_dir_all(OUT_DIR).unwrap();
-
-    println!(
-        "🚀 Main: frame_00000..frame_{:05} ({}x{})",
-        MAIN_MAX_ZOOM, WIDTH, HEIGHT
-    );
-    println!(
-        "⚙️  Hybrid Engine: f64 (z=0..{}), DBig (z={}..{})",
-        F64_MAX_ZOOM, F64_MAX_ZOOM + 1, MAIN_MAX_ZOOM
-    );
-
-    // ---- (A) MAIN FRAMES ----
-    for z in 0..=MAIN_MAX_ZOOM {
-        let max_iter = max_iter_for(z);
-
-        let t0 = Instant::now();
-        let engine_label;
-
-        let img = if z <= F64_MAX_ZOOM {
-            engine_label = "f64";
-            render_f64_z(z, max_iter)
-        } else {
-            let prec = prec_digits_for(z);
-            engine_label = "DBig";
-            print!("[prec: {}] ", prec);
-            render_dbig(z, max_iter, prec)
-        };
-
-        let duration = t0.elapsed();
-
-        if save_frame(z, img) {
-            println!(
-                "📸 z={:<2} | iter={:<4} | {} | {:.2?}",
-                z, max_iter, engine_label, duration
-            );
-        }
-    }
-
-    // ---- (B) APPENDED PRELUDE (black -> tiny set grows) ----
-    let last = generate_appended_prelude(MAIN_MAX_ZOOM);
-
-    println!("✅ Done! Tiles in {OUT_DIR}");
-    println!("➡️  index.html: set MAX_FRAME = {}", last);
-}
-
 fn frame_filename(i: u32) -> String {
     format!("{FILE_PREFIX}{:0width$}{FILE_EXT}", i, width = FILE_DIGITS)
 }
 
-fn frame_path(i: u32) -> String {
-    format!("{OUT_DIR}/{}", frame_filename(i))
+fn frame_path(out_dir: &str, i: u32) -> String {
+    format!("{out_dir}/{}", frame_filename(i))
 }
 
-fn save_frame(i: u32, img: RgbImage) -> bool {
-    let path = frame_path(i);
-    if Path::new(&path).exists() {
-        // skip silently or log if you prefer
-        // println!("⏭️  Skipping existing {path}");
-        return false;
+fn resolve_out_dir() -> String {
+    // 1) explicit override
+    if let Ok(p) = std::env::var("TILES_DIR") {
+        return p;
     }
+
+    // 2) prefer DEFAULT_OUT_DIR if it already contains frame_00000
+    let p0 = frame_path(DEFAULT_OUT_DIR, 0);
+    if Path::new(&p0).exists() {
+        return DEFAULT_OUT_DIR.to_string();
+    }
+
+    // 3) common alternate: tiles folder next to the Rust project
+    let alt = "./tiles_2560x1440";
+    let p0_alt = frame_path(alt, 0);
+    if Path::new(&p0_alt).exists() {
+        return alt.to_string();
+    }
+
+    // 4) fallback to default (we’ll print a warning if main frames not found)
+    DEFAULT_OUT_DIR.to_string()
+}
+
+fn file_exists(out_dir: &str, i: u32) -> bool {
+    Path::new(&frame_path(out_dir, i)).exists()
+}
+
+fn save_frame(out_dir: &str, i: u32, img: RgbImage) {
+    let path = frame_path(out_dir, i);
     img.save(&path).unwrap();
     println!("✅ Saved {path}");
-    true
+}
+
+// =====================
+// MAIN
+// =====================
+fn main() {
+    let out_dir = resolve_out_dir();
+    fs::create_dir_all(&out_dir).unwrap();
+
+    println!(
+        "📁 OUT_DIR = {} (override with env TILES_DIR=/path/to/tiles)",
+        out_dir
+    );
+    println!(
+        "🚀 Main range: frame_00000..frame_{:05} ({}x{})",
+        MAIN_MAX_ZOOM, WIDTH, HEIGHT
+    );
+
+    // Check if main stack exists
+    let mut missing_main: Vec<u32> = Vec::new();
+    for z in 0..=MAIN_MAX_ZOOM {
+        if !file_exists(&out_dir, z) {
+            missing_main.push(z);
+        }
+    }
+
+    if missing_main.is_empty() {
+        println!("✅ Main stack already present. Skipping main rendering.");
+    } else {
+        println!(
+            "⚠️ Main stack missing {} frame(s). Example missing: {:?}",
+            missing_main.len(),
+            &missing_main[..missing_main.len().min(10)]
+        );
+
+        if !ALLOW_REBUILD_MAIN_IF_MISSING {
+            eprintln!("❌ Safe mode: refusing to rebuild MAIN (prevents DBig hours).");
+            eprintln!("   Fix OUT_DIR (or set TILES_DIR) so it points to the folder containing frame_00000..frame_{:05}.", MAIN_MAX_ZOOM);
+            eprintln!("   If you really want to rebuild missing main frames, set ALLOW_REBUILD_MAIN_IF_MISSING = true.");
+            std::process::exit(1);
+        }
+
+        println!(
+            "⚙️ Rebuilding missing MAIN frames with Hybrid Engine: f64 (z=0..{}), DBig (z={}..{})",
+            F64_MAX_ZOOM,
+            F64_MAX_ZOOM + 1,
+            MAIN_MAX_ZOOM
+        );
+
+        for z in 0..=MAIN_MAX_ZOOM {
+            if file_exists(&out_dir, z) {
+                // IMPORTANT: skip BEFORE rendering (this avoids wasting time!)
+                continue;
+            }
+
+            let max_iter = max_iter_for(z);
+            let t0 = Instant::now();
+
+            let (img, engine_label) = if z <= F64_MAX_ZOOM {
+                (render_f64_z(z, max_iter), "f64")
+            } else {
+                let prec = prec_digits_for(z);
+                print!("[prec: {}] ", prec);
+                (render_dbig(z, max_iter, prec), "DBig")
+            };
+
+            save_frame(&out_dir, z, img);
+
+            println!(
+                "📸 z={:<2} | iter={:<4} | {} | {:.2?}",
+                z,
+                max_iter,
+                engine_label,
+                t0.elapsed()
+            );
+        }
+    }
+
+    // Always generate appended prelude tail (fast-only)
+    let last = generate_appended_prelude(&out_dir, MAIN_MAX_ZOOM);
+
+    println!("✅ Done! Tiles in {}", out_dir);
+    println!("➡️  index.html: set MAX_FRAME = {}", last);
 }
 
 // =====================
 // APPENDED PRELUDE GENERATION
 // =====================
-
-fn generate_appended_prelude(main_last: u32) -> u32 {
+fn generate_appended_prelude(out_dir: &str, main_last: u32) -> u32 {
     let mut idx = main_last + 1;
 
     println!(
@@ -165,8 +228,10 @@ fn generate_appended_prelude(main_last: u32) -> u32 {
 
     // (1) pure black frames
     for _ in 0..PRELUDE_BLACK_FRAMES {
-        let img = render_solid(PALETTE[0]);
-        save_frame(idx, img);
+        if !file_exists(out_dir, idx) {
+            let img = render_solid(PALETTE[0]);
+            save_frame(out_dir, idx, img);
+        }
         idx += 1;
     }
 
@@ -177,12 +242,13 @@ fn generate_appended_prelude(main_last: u32) -> u32 {
     );
 
     for exp in PRELUDE_MIN_EXP..=PRELUDE_MAX_EXP {
-        let img = render_f64_exp(exp, PRELUDE_MAX_ITER);
-        save_frame(idx, img);
+        if !file_exists(out_dir, idx) {
+            let img = render_f64_exp(exp, PRELUDE_MAX_ITER);
+            save_frame(out_dir, idx, img);
+        }
         idx += 1;
     }
 
-    // last valid frame index
     idx - 1
 }
 
@@ -193,14 +259,13 @@ fn render_solid(rgb: [u8; 3]) -> RgbImage {
 }
 
 // =====================
-// FAST PATH (f64) — main zooms by integer z (exp=z)
+// FAST PATH (f64)
 // =====================
-
 fn render_f64_z(z: u32, max_iter: usize) -> RgbImage {
     render_f64_exp(z as i32, max_iter)
 }
 
-// f64 renderer that supports negative exponents too (used by prelude)
+// Supports negative exponents too (used by prelude)
 fn render_f64_exp(exp: i32, max_iter: usize) -> RgbImage {
     let cx: f64 = CX_STR.parse().unwrap();
     let cy: f64 = CY_STR.parse().unwrap();
@@ -261,9 +326,8 @@ fn mandelbrot_iter_f64(cx: f64, cy: f64, max_iter: usize) -> f64 {
 }
 
 // =====================
-// DEEP PATH (DBig) — unchanged from your version, with progress bar
+// DEEP PATH (DBig) — kept for reuse, with progress bar
 // =====================
-
 fn render_dbig(z: u32, max_iter: usize, prec: usize) -> RgbImage {
     let cx = DBig::from_str(CX_STR).unwrap().with_precision(prec).value();
     let cy = DBig::from_str(CY_STR).unwrap().with_precision(prec).value();
@@ -377,7 +441,6 @@ fn mandelbrot_iter_dbig(cx: &DBig, cy: &DBig, max_iter: usize) -> f64 {
 // =====================
 // CYCLIC COLOR MAPPING
 // =====================
-
 fn get_cyclic_color(iter: f64, max_iter: usize) -> [u8; 3] {
     if iter >= max_iter as f64 {
         return PALETTE[0];

@@ -5,108 +5,92 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>Deep Dive Mandelbrot</title>
     <style>
-        :root {
+        :root{
             --hud-bg: rgba(0,0,0,0.35);
             --hud-fg: rgba(255,255,255,0.85);
             --btn-bg: rgba(255,255,255,0.10);
             --btn-bg-hover: rgba(255,255,255,0.18);
             --btn-border: rgba(255,255,255,0.20);
         }
-
-        body {
-            margin: 0;
-            background: #000;
-            overflow: hidden;
-            touch-action: none; /* disable browser gestures; we handle pinch ourselves */
+        body{
+            margin:0;
+            background:#000;
+            overflow:hidden;
+            touch-action:none;
         }
-
-        /* Viewport: fixed-center, aspect-correct (16:9) */
-        #stage {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-
-            /* Fit within viewport while keeping 16:9 */
-            width: min(95vw, calc(95vh * 16 / 9), 2560px);
-            aspect-ratio: 16 / 9;
-            height: auto;
+        #stage{
+            position:absolute;
+            top:50%;
+            left:50%;
+            transform:translate(-50%,-50%);
+            width:min(95vw, calc(95vh * 16 / 9), 2560px);
+            aspect-ratio:16/9;
+            height:auto;
         }
-
-        /* Image layers (we crossfade between 2 frames) */
-        .layer {
-            position: absolute;
-            inset: 0;
-            width: 100%;
-            height: 100%;
-            transform-origin: 50% 50%;
-            will-change: transform, opacity;
-            user-select: none;
-            -webkit-user-drag: none;
-            image-rendering: auto;
-            /* just in case the image aspect ever differs */
-            object-fit: contain;
+        .layer{
+            position:absolute;
+            inset:0;
+            width:100%;
+            height:100%;
+            transform-origin:50% 50%;
+            will-change:transform, opacity;
+            user-select:none;
+            -webkit-user-drag:none;
+            image-rendering:auto;
+            object-fit:contain;
         }
-
-        /* HUD */
-        #hud {
-            position: fixed;
-            left: 0;
-            right: 0;
-            bottom: 18px;
-            display: flex;
-            justify-content: center;
-            pointer-events: none;
-            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-            color: var(--hud-fg);
-            text-transform: uppercase;
-            letter-spacing: 1.5px;
-            font-size: 14px;
+        #hud{
+            position:fixed;
+            left:0; right:0;
+            bottom:18px;
+            display:flex;
+            justify-content:center;
+            pointer-events:none;
+            font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+            color:var(--hud-fg);
+            text-transform:uppercase;
+            letter-spacing:1.5px;
+            font-size:14px;
         }
-
-        #hud .pill {
-            background: var(--hud-bg);
-            padding: 10px 14px;
-            border-radius: 999px;
-            backdrop-filter: blur(6px);
-            -webkit-backdrop-filter: blur(6px);
-            display: inline-flex;
-            gap: 10px;
-            align-items: center;
+        #hud .pill{
+            background:var(--hud-bg);
+            padding:10px 14px;
+            border-radius:999px;
+            backdrop-filter:blur(6px);
+            -webkit-backdrop-filter:blur(6px);
+            display:inline-flex;
+            gap:10px;
+            align-items:center;
         }
-
-        /* On-screen controls */
-        #controls {
-            position: fixed;
-            right: 16px;
-            top: 50%;
-            transform: translateY(-50%);
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-            z-index: 10;
-            pointer-events: auto;
+        #controls{
+            position:fixed;
+            right:16px;
+            top:50%;
+            transform:translateY(-50%);
+            display:flex;
+            flex-direction:column;
+            gap:10px;
+            z-index:10;
+            pointer-events:auto;
         }
-
-        .btn {
-            width: 52px;
-            height: 52px;
-            border-radius: 14px;
-            border: 1px solid var(--btn-border);
-            background: var(--btn-bg);
-            color: rgba(255,255,255,0.9);
-            font-size: 18px;
-            display: grid;
-            place-items: center;
-            cursor: pointer;
-            user-select: none;
-            -webkit-tap-highlight-color: transparent;
+        .btn{
+            width:52px;
+            height:52px;
+            border-radius:14px;
+            border:1px solid var(--btn-border);
+            background:var(--btn-bg);
+            color:rgba(255,255,255,0.9);
+            font-size:18px;
+            display:grid;
+            place-items:center;
+            cursor:pointer;
+            user-select:none;
+            -webkit-tap-highlight-color:transparent;
         }
-        .btn:active { transform: scale(0.98); }
-        .btn:hover { background: var(--btn-bg-hover); }
-
-        @media (min-width: 900px) {
-            #controls { opacity: 0.75; }
+        .btn:active{ transform:scale(0.98); }
+        .btn:hover{ background:var(--btn-bg-hover); }
+        @media (min-width:900px){
+            #controls{ opacity:0.75; }
         }
     </style>
 </head>
@@ -122,33 +106,41 @@
 </div>
 
 <div id="hud">
-    <div class="pill">
-        <span id="hud-text">Loading…</span>
-    </div>
+    <div class="pill"><span id="hud-text">Loading…</span></div>
 </div>
 
 <script>
     // =========================
-    // Fixed-center Mandelbrot viewer (frame-based tiles)
+    // Infinite-loop tile viewer
     // =========================
 
     // --- CONFIG ---
-    const TILE_PATH = "./tiles_2560x1440"; // folder with frame_00000.png ...
+    const TILE_PATH   = "./tiles_2560x1440";
     const FILE_PREFIX = "frame_";
     const FILE_DIGITS = 5;
-    const FILE_EXT = ".png";
+    const FILE_EXT    = ".png";
 
-    // MUST match your Rust settings:
-    // If Rust: MAX_ZOOM_EXP=10 and FRAMES_PER_OCTAVE=1 => MAX_FRAME = 10
-    // If Rust: MAX_ZOOM_EXP=10 and FRAMES_PER_OCTAVE=4 => MAX_FRAME = 40
-    const STEPS_PER_OCTAVE = 1;  // Rust: FRAMES_PER_OCTAVE
-    const MAX_FRAME = 45;        // Rust: MAX_ZOOM_EXP * FRAMES_PER_OCTAVE
-
-    // Each consecutive frame is zoomed by ratio = 2^(1/STEPS_PER_OCTAVE)
+    // This must match your viewer step logic.
+    // You currently generate 1 frame per octave.
+    const STEPS_PER_OCTAVE = 1;
     const RATIO_PER_STEP = Math.pow(2, 1 / STEPS_PER_OCTAVE);
 
-    // zoomIndex is integer frame index
-    // zoomFraction in [0,1) blends between frame N and N+1
+    // You have:
+    // - main: 0..45
+    // - appended prelude tail: black frames + zoomed-out growth frames, appended after 45
+    //
+    // Put the *LAST* frame index you actually have on disk.
+    // Your Rust prints: "set MAX_FRAME = <last>".
+    // Example: if it printed 57, set MAX_FRAME = 57.
+    const MAX_FRAME = 57;
+
+    // Loop behavior:
+    // We want: ... (tail) -> back to 0 -> continue zooming in 0..45 -> tail -> 0 -> ...
+    //
+    // IMPORTANT: we create a circular index space [0..MAX_FRAME], never "stop".
+    const LOOP = true;
+
+    // --- STATE ---
     let zoomIndex = 0;
     let zoomFraction = 0.0;
 
@@ -156,94 +148,94 @@
     const imgCurr = document.getElementById("img-curr");
     const imgNext = document.getElementById("img-next");
     const hudText = document.getElementById("hud-text");
-
-    const btnIn = document.getElementById("btn-in");
+    const btnIn  = document.getElementById("btn-in");
     const btnOut = document.getElementById("btn-out");
 
-    function frameName(i) {
+    function frameName(i){
         return `${FILE_PREFIX}${String(i).padStart(FILE_DIGITS, "0")}${FILE_EXT}`;
     }
-
-    function frameUrl(i) {
+    function frameUrl(i){
         return `${TILE_PATH}/${frameName(i)}`;
     }
 
-    function loadImages() {
-        imgCurr.src = frameUrl(zoomIndex);
-
-        if (zoomIndex < MAX_FRAME) {
-            imgNext.style.display = "block";
-            imgNext.src = frameUrl(zoomIndex + 1);
-        } else {
-            imgNext.style.display = "none";
-            imgNext.src = "";
-        }
+    function normIndex(i){
+        if (!LOOP) return Math.max(0, Math.min(MAX_FRAME, i));
+        const m = MAX_FRAME + 1;
+        return ((i % m) + m) % m;
     }
 
-    // Crossfade + scale:
-    // - current frame scales by ratio^f   (1..ratio)
-    // - next frame scales by ratio^(f-1)  (1/ratio..1)
-    // - opacity crossfades
-    function updateView() {
+    function setSources(){
+        const curr = normIndex(zoomIndex);
+        const next = normIndex(zoomIndex + 1);
+
+        imgCurr.src = frameUrl(curr);
+        imgNext.src = frameUrl(next);
+        imgNext.style.display = "block";
+    }
+
+    // Energy-preserving crossfade + correct scale interpolation
+    function updateView(){
         const f = zoomFraction;
 
-        // 1. Calculate Scale (unchanged)
         const sCurr = Math.pow(RATIO_PER_STEP, f);
         const sNext = Math.pow(RATIO_PER_STEP, f - 1);
 
         imgCurr.style.transform = `scale(${sCurr})`;
         imgNext.style.transform = `scale(${sNext})`;
 
-        // 2. NEW: Trigonometric Opacity ("Energy Preserving")
-        // This keeps the image brighter during the crossover.
-        // cos(0) = 1, cos(PI/2) = 0
-        // sin(0) = 0, sin(PI/2) = 1
         const opacityCurr = Math.cos(f * Math.PI * 0.5);
         const opacityNext = Math.sin(f * Math.PI * 0.5);
 
         imgCurr.style.opacity = opacityCurr.toFixed(4);
         imgNext.style.opacity = opacityNext.toFixed(4);
 
-        // HUD (unchanged)
         const depthLog2 = (zoomIndex + f) / STEPS_PER_OCTAVE;
-        hudText.textContent = `Depth: 2^${depthLog2.toFixed(3)}   •   wheel / pinch / ↑ ↓`;
+        const shownIndex = normIndex(zoomIndex);
+        hudText.textContent = `Frame: ${shownIndex}/${MAX_FRAME}  •  Depth: 2^${depthLog2.toFixed(3)}  •  wheel / pinch / ↑ ↓`;
     }
 
-    function handleZoomCycle() {
-        // Going deeper
-        while (zoomFraction >= 1.0 && zoomIndex < MAX_FRAME) {
+    function promoteForward(){
+        // Move forward by 1 full frame step
+        zoomIndex += 1;
+        if (LOOP){
+            zoomIndex = normIndex(zoomIndex);
+        } else {
+            zoomIndex = Math.min(zoomIndex, MAX_FRAME);
+        }
+
+        // Promote next -> curr visually, then load next
+        imgCurr.src = imgNext.src;
+        imgNext.src = frameUrl(normIndex(zoomIndex + 1));
+    }
+
+    function promoteBackward(){
+        // Move backward by 1 full frame step
+        zoomIndex -= 1;
+        if (LOOP){
+            zoomIndex = normIndex(zoomIndex);
+        } else {
+            zoomIndex = Math.max(zoomIndex, 0);
+        }
+
+        // Reverse promotion:
+        imgNext.src = imgCurr.src;
+        imgCurr.src = frameUrl(normIndex(zoomIndex));
+    }
+
+    function handleZoomCycle(){
+        // Forward
+        while (zoomFraction >= 1.0){
             zoomFraction -= 1.0;
-            zoomIndex++;
-
-            // Promote next -> current
-            imgCurr.src = imgNext.src;
-
-            // Load new next
-            if (zoomIndex < MAX_FRAME) {
-                imgNext.src = frameUrl(zoomIndex + 1);
-                imgNext.style.display = "block";
-            } else {
-                imgNext.style.display = "none";
-                imgNext.src = "";
-            }
+            promoteForward();
         }
 
-        // Going back
-        while (zoomFraction < 0.0) {
-            if (zoomIndex === 0) {
-                zoomFraction = 0.0;
-                break;
-            }
+        // Backward
+        while (zoomFraction < 0.0){
             zoomFraction += 1.0;
-            zoomIndex--;
-
-            // Reverse promotion
-            imgNext.src = imgCurr.src;
-            imgCurr.src = frameUrl(zoomIndex);
-            imgNext.style.display = "block";
+            promoteBackward();
         }
 
-        // clamp
+        // keep in [0,1)
         zoomFraction = Math.max(0.0, Math.min(0.999999, zoomFraction));
         updateView();
     }
@@ -260,7 +252,7 @@
         e.preventDefault();
         wheelDelta += e.deltaY;
 
-        if (!wheelRaf) {
+        if (!wheelRaf){
             wheelRaf = true;
             requestAnimationFrame(() => {
                 wheelRaf = false;
@@ -270,25 +262,25 @@
                 handleZoomCycle();
             });
         }
-    }, { passive: false });
+    }, { passive:false });
 
     // Keyboard arrows: hold-to-zoom
-    let keyDir = 0;      // +1 zoom in, -1 zoom out
+    let keyDir = 0;
     let keyRaf = null;
 
-    function keyLoop() {
-        if (keyDir === 0) { keyRaf = null; return; }
-        const speed = 0.02; // per frame, tune
+    function keyLoop(){
+        if (keyDir === 0){ keyRaf = null; return; }
+        const speed = 0.02;
         zoomFraction += keyDir * speed;
         handleZoomCycle();
         keyRaf = requestAnimationFrame(keyLoop);
     }
 
     window.addEventListener("keydown", (e) => {
-        if (e.code === "ArrowUp") {
+        if (e.code === "ArrowUp"){
             keyDir = +1;
             if (!keyRaf) keyLoop();
-        } else if (e.code === "ArrowDown") {
+        } else if (e.code === "ArrowDown"){
             keyDir = -1;
             if (!keyRaf) keyLoop();
         }
@@ -300,7 +292,7 @@
     });
 
     // On-screen buttons: press-and-hold
-    function bindHold(button, dir) {
+    function bindHold(button, dir){
         let pressed = false;
 
         const start = () => {
@@ -316,9 +308,9 @@
         button.addEventListener("mousedown", start);
         window.addEventListener("mouseup", stop);
 
-        button.addEventListener("touchstart", (e) => { e.preventDefault(); start(); }, { passive: false });
-        window.addEventListener("touchend", stop, { passive: true });
-        window.addEventListener("touchcancel", stop, { passive: true });
+        button.addEventListener("touchstart", (e) => { e.preventDefault(); start(); }, { passive:false });
+        window.addEventListener("touchend", stop, { passive:true });
+        window.addEventListener("touchcancel", stop, { passive:true });
 
         button.addEventListener("mouseleave", () => { if (pressed) stop(); });
     }
@@ -326,56 +318,47 @@
     bindHold(btnIn, +1);
     bindHold(btnOut, -1);
 
-    // Pinch zoom (2 fingers)
+    // Pinch zoom
     let pinchStartDist = null;
 
-    function dist(t1, t2) {
+    function dist(t1, t2){
         const dx = t1.clientX - t2.clientX;
         const dy = t1.clientY - t2.clientY;
         return Math.hypot(dx, dy);
     }
 
     window.addEventListener("touchstart", (e) => {
-        if (e.touches.length === 2) {
+        if (e.touches.length === 2){
             pinchStartDist = dist(e.touches[0], e.touches[1]);
         }
-    }, { passive: true });
+    }, { passive:true });
 
     window.addEventListener("touchmove", (e) => {
-        if (e.touches.length === 2 && pinchStartDist) {
+        if (e.touches.length === 2 && pinchStartDist){
             const d = dist(e.touches[0], e.touches[1]);
             const ratio = d / pinchStartDist;
-
-            // Convert scale ratio to base-2 zoom delta
             const dz = Math.log2(ratio);
-
-            // pinch out => zoom in
-            zoomFraction -= dz;
-
+            zoomFraction -= dz;  // pinch out => zoom in
             pinchStartDist = d;
             handleZoomCycle();
         }
-    }, { passive: true });
+    }, { passive:true });
 
-    window.addEventListener("touchend", () => { pinchStartDist = null; }, { passive: true });
-    window.addEventListener("touchcancel", () => { pinchStartDist = null; }, { passive: true });
+    window.addEventListener("touchend", () => { pinchStartDist = null; }, { passive:true });
+    window.addEventListener("touchcancel", () => { pinchStartDist = null; }, { passive:true });
 
     // =========================
     // INIT
     // =========================
-    loadImages();
+    setSources();
     zoomFraction = 0.0;
     updateView();
 
-    // Basic error hint (helps debugging wrong path / filenames)
     imgCurr.addEventListener("error", () => {
-        hudText.textContent = `⚠️ Missing tile: ${frameUrl(zoomIndex)} (check TILE_PATH / MAX_FRAME)`;
+        hudText.textContent = `⚠️ Missing tile: ${frameUrl(normIndex(zoomIndex))} (check MAX_FRAME / TILE_PATH)`;
     });
     imgNext.addEventListener("error", () => {
-        // only warn if we expected it
-        if (zoomIndex < MAX_FRAME) {
-            hudText.textContent = `⚠️ Missing tile: ${frameUrl(zoomIndex + 1)} (check MAX_FRAME)`;
-        }
+        hudText.textContent = `⚠️ Missing tile: ${frameUrl(normIndex(zoomIndex + 1))} (check MAX_FRAME / TILE_PATH)`;
     });
 </script>
 </body>
