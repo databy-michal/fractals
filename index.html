@@ -12,21 +12,17 @@
             --btn-bg-hover: rgba(255,255,255,0.18);
             --btn-border: rgba(255,255,255,0.20);
         }
-        body{
-            margin:0;
-            background:#000;
-            overflow:hidden;
-            touch-action:none;
-        }
+        body{ margin:0; background:#000; overflow:hidden; touch-action:none; }
+
         #stage{
             position:absolute;
-            top:50%;
-            left:50%;
-            transform:translate(-50%,-50%);
+            top:50%; left:50%;
+            transform:translate(-50%, -50%);
             width:min(95vw, calc(95vh * 16 / 9), 2560px);
-            aspect-ratio:16/9;
+            aspect-ratio:16 / 9;
             height:auto;
         }
+
         .layer{
             position:absolute;
             inset:0;
@@ -38,7 +34,9 @@
             -webkit-user-drag:none;
             image-rendering:auto;
             object-fit:contain;
+            background:#000; /* prevents “grey” flashes */
         }
+
         #hud{
             position:fixed;
             left:0; right:0;
@@ -46,7 +44,7 @@
             display:flex;
             justify-content:center;
             pointer-events:none;
-            font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono","Courier New", monospace;
             color:var(--hud-fg);
             text-transform:uppercase;
             letter-spacing:1.5px;
@@ -56,12 +54,13 @@
             background:var(--hud-bg);
             padding:10px 14px;
             border-radius:999px;
-            backdrop-filter:blur(6px);
-            -webkit-backdrop-filter:blur(6px);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
             display:inline-flex;
             gap:10px;
             align-items:center;
         }
+
         #controls{
             position:fixed;
             right:16px;
@@ -74,8 +73,7 @@
             pointer-events:auto;
         }
         .btn{
-            width:52px;
-            height:52px;
+            width:52px; height:52px;
             border-radius:14px;
             border:1px solid var(--btn-border);
             background:var(--btn-bg);
@@ -89,15 +87,14 @@
         }
         .btn:active{ transform:scale(0.98); }
         .btn:hover{ background:var(--btn-bg-hover); }
-        @media (min-width:900px){
-            #controls{ opacity:0.75; }
-        }
+        @media (min-width: 900px){ #controls{ opacity:0.75; } }
     </style>
 </head>
 <body>
+
 <div id="stage" aria-label="Fractal stage (fixed center)">
-    <img id="img-next" class="layer" src="" alt="" />
-    <img id="img-curr" class="layer" src="" alt="" />
+    <img id="img-a" class="layer" src="" alt="" decoding="async" />
+    <img id="img-b" class="layer" src="" alt="" decoding="async" />
 </div>
 
 <div id="controls" aria-label="Zoom controls">
@@ -111,7 +108,7 @@
 
 <script>
     // =========================
-    // Infinite-loop tile viewer
+    // Infinite-loop Mandelbrot viewer (frame tiles)
     // =========================
 
     // --- CONFIG ---
@@ -120,122 +117,151 @@
     const FILE_DIGITS = 5;
     const FILE_EXT    = ".png";
 
-    // This must match your viewer step logic.
-    // You currently generate 1 frame per octave.
-    const STEPS_PER_OCTAVE = 1;
+    const STEPS_PER_OCTAVE = 1;   // must match generator
+    const MAX_FRAME = 57;         // <-- IMPORTANT: set to LAST REAL FRAME (exclude seam-copy if you had it!)
+
+    const FRAME_COUNT = MAX_FRAME + 1;
     const RATIO_PER_STEP = Math.pow(2, 1 / STEPS_PER_OCTAVE);
 
-    // You have:
-    // - main: 0..45
-    // - appended prelude tail: black frames + zoomed-out growth frames, appended after 45
-    //
-    // Put the *LAST* frame index you actually have on disk.
-    // Your Rust prints: "set MAX_FRAME = <last>".
-    // Example: if it printed 57, set MAX_FRAME = 57.
-    const MAX_FRAME = 57;
-
-    // Loop behavior:
-    // We want: ... (tail) -> back to 0 -> continue zooming in 0..45 -> tail -> 0 -> ...
-    //
-    // IMPORTANT: we create a circular index space [0..MAX_FRAME], never "stop".
-    const LOOP = true;
-
-    // --- STATE ---
+    // State:
+    // zoomIndex: integer frame id [0..MAX_FRAME] (wrapped)
+    // zoomFraction: [0,1) crossfade between zoomIndex and zoomIndex+1 (wrapped)
     let zoomIndex = 0;
     let zoomFraction = 0.0;
 
+    // how many full loops deep (+) or shallow (-) you went, for HUD continuity
+    let cycle = 0;
+
     // DOM
-    const imgCurr = document.getElementById("img-curr");
-    const imgNext = document.getElementById("img-next");
+    const layerA = document.getElementById("img-a");
+    const layerB = document.getElementById("img-b");
     const hudText = document.getElementById("hud-text");
-    const btnIn  = document.getElementById("btn-in");
+    const btnIn = document.getElementById("btn-in");
     const btnOut = document.getElementById("btn-out");
 
-    function frameName(i){
+    // We'll treat "currLayer" and "nextLayer" as references we can swap (no DOM swapping needed)
+    let currLayer = layerA;
+    let nextLayer = layerB;
+
+    function wrap(i) {
+        // proper modulo for negatives
+        return ((i % FRAME_COUNT) + FRAME_COUNT) % FRAME_COUNT;
+    }
+
+    function frameName(i) {
         return `${FILE_PREFIX}${String(i).padStart(FILE_DIGITS, "0")}${FILE_EXT}`;
     }
-    function frameUrl(i){
-        return `${TILE_PATH}/${frameName(i)}`;
+
+    function frameUrl(i) {
+        return `${TILE_PATH}/${frameName(wrap(i))}`;
     }
 
-    function normIndex(i){
-        if (!LOOP) return Math.max(0, Math.min(MAX_FRAME, i));
-        const m = MAX_FRAME + 1;
-        return ((i % m) + m) % m;
+    // --- Preload cache (prevents broken icon on wrap) ---
+    const preloadCache = new Map(); // idx -> Promise<void>
+
+    function preload(idx) {
+        idx = wrap(idx);
+        if (preloadCache.has(idx)) return preloadCache.get(idx);
+
+        const p = new Promise((resolve, reject) => {
+            const im = new Image();
+            im.onload = () => resolve();
+            im.onerror = () => reject(new Error(`Missing ${frameName(idx)}`));
+            im.src = frameUrl(idx);
+        });
+
+        preloadCache.set(idx, p);
+        return p;
     }
 
-    function setSources(){
-        const curr = normIndex(zoomIndex);
-        const next = normIndex(zoomIndex + 1);
-
-        imgCurr.src = frameUrl(curr);
-        imgNext.src = frameUrl(next);
-        imgNext.style.display = "block";
+    async function setLayerToIndex(imgEl, idx) {
+        idx = wrap(idx);
+        // hide until we know it exists (prevents broken icon flashing)
+        imgEl.style.visibility = "hidden";
+        try {
+            await preload(idx);
+            imgEl.src = frameUrl(idx);
+            imgEl.style.visibility = "visible";
+        } catch (e) {
+            // keep hidden; show a HUD warning
+            imgEl.src = "";
+            imgEl.style.visibility = "hidden";
+            hudText.textContent = `⚠️ Missing tile: ${frameName(idx)} (check MAX_FRAME / folder)`;
+        }
     }
 
-    // Energy-preserving crossfade + correct scale interpolation
-    function updateView(){
+    async function ensureSources() {
+        const nextIdx = wrap(zoomIndex + 1);
+        // preload a bit ahead for smoothness
+        preload(zoomIndex);
+        preload(nextIdx);
+        preload(wrap(zoomIndex + 2));
+        preload(wrap(zoomIndex - 1));
+
+        await Promise.all([
+            setLayerToIndex(currLayer, zoomIndex),
+            setLayerToIndex(nextLayer, nextIdx),
+        ]);
+    }
+
+    function updateView() {
         const f = zoomFraction;
 
+        // scale rules (same as you used)
         const sCurr = Math.pow(RATIO_PER_STEP, f);
         const sNext = Math.pow(RATIO_PER_STEP, f - 1);
 
-        imgCurr.style.transform = `scale(${sCurr})`;
-        imgNext.style.transform = `scale(${sNext})`;
+        currLayer.style.transform = `scale(${sCurr})`;
+        nextLayer.style.transform = `scale(${sNext})`;
 
+        // energy-preserving crossfade
         const opacityCurr = Math.cos(f * Math.PI * 0.5);
         const opacityNext = Math.sin(f * Math.PI * 0.5);
 
-        imgCurr.style.opacity = opacityCurr.toFixed(4);
-        imgNext.style.opacity = opacityNext.toFixed(4);
+        currLayer.style.opacity = opacityCurr.toFixed(4);
+        nextLayer.style.opacity = opacityNext.toFixed(4);
 
-        const depthLog2 = (zoomIndex + f) / STEPS_PER_OCTAVE;
-        const shownIndex = normIndex(zoomIndex);
-        hudText.textContent = `Frame: ${shownIndex}/${MAX_FRAME}  •  Depth: 2^${depthLog2.toFixed(3)}  •  wheel / pinch / ↑ ↓`;
+        // show continuous depth across cycles
+        const continuousSteps = cycle * FRAME_COUNT + zoomIndex + f;
+        const depthLog2 = continuousSteps / STEPS_PER_OCTAVE;
+
+        hudText.textContent = `Depth: 2^${depthLog2.toFixed(3)}   •   wheel / pinch / ↑ ↓`;
     }
 
-    function promoteForward(){
-        // Move forward by 1 full frame step
-        zoomIndex += 1;
-        if (LOOP){
-            zoomIndex = normIndex(zoomIndex);
-        } else {
-            zoomIndex = Math.min(zoomIndex, MAX_FRAME);
-        }
-
-        // Promote next -> curr visually, then load next
-        imgCurr.src = imgNext.src;
-        imgNext.src = frameUrl(normIndex(zoomIndex + 1));
-    }
-
-    function promoteBackward(){
-        // Move backward by 1 full frame step
-        zoomIndex -= 1;
-        if (LOOP){
-            zoomIndex = normIndex(zoomIndex);
-        } else {
-            zoomIndex = Math.max(zoomIndex, 0);
-        }
-
-        // Reverse promotion:
-        imgNext.src = imgCurr.src;
-        imgCurr.src = frameUrl(normIndex(zoomIndex));
-    }
-
-    function handleZoomCycle(){
-        // Forward
-        while (zoomFraction >= 1.0){
+    async function handleZoomCycle() {
+        // advance forward
+        while (zoomFraction >= 1.0) {
             zoomFraction -= 1.0;
-            promoteForward();
+
+            const prev = zoomIndex;
+            zoomIndex = wrap(zoomIndex + 1);
+
+            // detect wrap for HUD continuity
+            if (prev === MAX_FRAME && zoomIndex === 0) cycle++;
+
+            // Promote: swap layer roles
+            [currLayer, nextLayer] = [nextLayer, currLayer];
+
+            // Load new "next"
+            await setLayerToIndex(nextLayer, wrap(zoomIndex + 1));
         }
 
-        // Backward
-        while (zoomFraction < 0.0){
+        // go backward
+        while (zoomFraction < 0.0) {
             zoomFraction += 1.0;
-            promoteBackward();
+
+            const prev = zoomIndex;
+            zoomIndex = wrap(zoomIndex - 1);
+
+            if (prev === 0 && zoomIndex === MAX_FRAME) cycle--;
+
+            // Promote reverse: swap, then reload proper sources
+            [currLayer, nextLayer] = [nextLayer, currLayer];
+
+            await setLayerToIndex(currLayer, zoomIndex);
+            await setLayerToIndex(nextLayer, wrap(zoomIndex + 1));
         }
 
-        // keep in [0,1)
         zoomFraction = Math.max(0.0, Math.min(0.999999, zoomFraction));
         updateView();
     }
@@ -244,7 +270,7 @@
     // INPUTS
     // =========================
 
-    // Wheel (RAF throttled)
+    // Wheel
     let wheelDelta = 0;
     let wheelRaf = false;
 
@@ -252,35 +278,35 @@
         e.preventDefault();
         wheelDelta += e.deltaY;
 
-        if (!wheelRaf){
+        if (!wheelRaf) {
             wheelRaf = true;
-            requestAnimationFrame(() => {
+            requestAnimationFrame(async () => {
                 wheelRaf = false;
-                const sensitivity = 0.0015; // tune
+                const sensitivity = 0.0015;
                 zoomFraction += wheelDelta * sensitivity;
                 wheelDelta = 0;
-                handleZoomCycle();
+                await handleZoomCycle();
             });
         }
-    }, { passive:false });
+    }, { passive: false });
 
-    // Keyboard arrows: hold-to-zoom
+    // Keyboard hold
     let keyDir = 0;
     let keyRaf = null;
 
-    function keyLoop(){
-        if (keyDir === 0){ keyRaf = null; return; }
+    async function keyLoop() {
+        if (keyDir === 0) { keyRaf = null; return; }
         const speed = 0.02;
         zoomFraction += keyDir * speed;
-        handleZoomCycle();
+        await handleZoomCycle();
         keyRaf = requestAnimationFrame(keyLoop);
     }
 
     window.addEventListener("keydown", (e) => {
-        if (e.code === "ArrowUp"){
+        if (e.code === "ArrowUp") {
             keyDir = +1;
             if (!keyRaf) keyLoop();
-        } else if (e.code === "ArrowDown"){
+        } else if (e.code === "ArrowDown") {
             keyDir = -1;
             if (!keyRaf) keyLoop();
         }
@@ -291,75 +317,62 @@
         if (e.code === "ArrowDown" && keyDir === -1) keyDir = 0;
     });
 
-    // On-screen buttons: press-and-hold
-    function bindHold(button, dir){
+    // Buttons hold
+    function bindHold(button, dir) {
         let pressed = false;
-
-        const start = () => {
-            pressed = true;
-            keyDir = dir;
-            if (!keyRaf) keyLoop();
-        };
-        const stop = () => {
-            pressed = false;
-            if (keyDir === dir) keyDir = 0;
-        };
+        const start = () => { pressed = true; keyDir = dir; if (!keyRaf) keyLoop(); };
+        const stop  = () => { pressed = false; if (keyDir === dir) keyDir = 0; };
 
         button.addEventListener("mousedown", start);
         window.addEventListener("mouseup", stop);
 
-        button.addEventListener("touchstart", (e) => { e.preventDefault(); start(); }, { passive:false });
-        window.addEventListener("touchend", stop, { passive:true });
-        window.addEventListener("touchcancel", stop, { passive:true });
+        button.addEventListener("touchstart", (e) => { e.preventDefault(); start(); }, { passive: false });
+        window.addEventListener("touchend", stop, { passive: true });
+        window.addEventListener("touchcancel", stop, { passive: true });
 
         button.addEventListener("mouseleave", () => { if (pressed) stop(); });
     }
-
     bindHold(btnIn, +1);
     bindHold(btnOut, -1);
 
-    // Pinch zoom
+    // Pinch
     let pinchStartDist = null;
-
-    function dist(t1, t2){
+    function dist(t1, t2) {
         const dx = t1.clientX - t2.clientX;
         const dy = t1.clientY - t2.clientY;
         return Math.hypot(dx, dy);
     }
 
     window.addEventListener("touchstart", (e) => {
-        if (e.touches.length === 2){
-            pinchStartDist = dist(e.touches[0], e.touches[1]);
-        }
-    }, { passive:true });
+        if (e.touches.length === 2) pinchStartDist = dist(e.touches[0], e.touches[1]);
+    }, { passive: true });
 
     window.addEventListener("touchmove", (e) => {
-        if (e.touches.length === 2 && pinchStartDist){
+        if (e.touches.length === 2 && pinchStartDist) {
             const d = dist(e.touches[0], e.touches[1]);
             const ratio = d / pinchStartDist;
             const dz = Math.log2(ratio);
-            zoomFraction -= dz;  // pinch out => zoom in
+            zoomFraction -= dz;
             pinchStartDist = d;
             handleZoomCycle();
         }
-    }, { passive:true });
+    }, { passive: true });
 
-    window.addEventListener("touchend", () => { pinchStartDist = null; }, { passive:true });
-    window.addEventListener("touchcancel", () => { pinchStartDist = null; }, { passive:true });
+    window.addEventListener("touchend", () => { pinchStartDist = null; }, { passive: true });
+    window.addEventListener("touchcancel", () => { pinchStartDist = null; }, { passive: true });
 
     // =========================
     // INIT
     // =========================
-    setSources();
-    zoomFraction = 0.0;
-    updateView();
+    (async () => {
+        // start clean
+        zoomIndex = 0;
+        zoomFraction = 0.0;
+        cycle = 0;
 
-    imgCurr.addEventListener("error", () => {
-        hudText.textContent = `⚠️ Missing tile: ${frameUrl(normIndex(zoomIndex))} (check MAX_FRAME / TILE_PATH)`;
-    });
-    imgNext.addEventListener("error", () => {
-        hudText.textContent = `⚠️ Missing tile: ${frameUrl(normIndex(zoomIndex + 1))} (check MAX_FRAME / TILE_PATH)`;
-    });
+        await ensureSources();
+        updateView();
+    })();
 </script>
 </body>
 </html>
