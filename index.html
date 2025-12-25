@@ -11,6 +11,11 @@
             --btn-bg: rgba(255,255,255,0.10);
             --btn-bg-hover: rgba(255,255,255,0.18);
             --btn-border: rgba(255,255,255,0.20);
+
+            --panel-bg: rgba(10, 10, 16, 0.72);
+            --panel-border: rgba(255,255,255,0.12);
+            --panel-text: rgba(255,255,255,0.86);
+            --panel-muted: rgba(255,255,255,0.62);
         }
 
         body {
@@ -57,6 +62,7 @@
             text-transform: uppercase;
             letter-spacing: 1.5px;
             font-size: 14px;
+            z-index: 20;
         }
 
         #hud .pill {
@@ -78,7 +84,7 @@
             display: flex;
             flex-direction: column;
             gap: 10px;
-            z-index: 10;
+            z-index: 30;
             pointer-events: auto;
         }
 
@@ -102,12 +108,322 @@
         @media (min-width: 900px) {
             #controls { opacity: 0.75; }
         }
+
+        /* =========================
+           TOP MENU (always visible, independent)
+           ========================= */
+        #topbar {
+            position: fixed;
+            top: 16px;
+            left: 16px;
+            right: 16px;
+            z-index: 45;
+            pointer-events: none; /* only children should receive input */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #location-menu {
+            pointer-events: auto;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+
+            padding: 8px 10px;
+            border-radius: 999px;
+            border: 1px solid var(--btn-border);
+            background: rgba(0,0,0,0.35);
+            color: rgba(255,255,255,0.85);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+            letter-spacing: 1.2px;
+            text-transform: uppercase;
+            font-size: 12px;
+            user-select: none;
+        }
+
+        .loc-item {
+            border: 1px solid transparent;
+            padding: 8px 10px;
+            border-radius: 999px;
+            cursor: pointer;
+            background: transparent;
+            color: rgba(255,255,255,0.82);
+            transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
+        }
+
+        .loc-item:hover {
+            background: rgba(255,255,255,0.10);
+        }
+
+        .loc-item:active {
+            transform: scale(0.98);
+        }
+
+        .loc-item.active {
+            background: rgba(255,255,255,0.14);
+            border-color: rgba(255,255,255,0.18);
+            color: rgba(255,255,255,0.92);
+        }
+
+        /* Left “INFO” button stays separate and above */
+        #info-toggle {
+            position: fixed;
+            top: 16px;
+            left: 16px;
+            z-index: 46; /* above topbar */
+            pointer-events: auto;
+
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+
+            padding: 10px 12px;
+            border-radius: 999px;
+            border: 1px solid var(--btn-border);
+            background: rgba(0,0,0,0.35);
+            color: rgba(255,255,255,0.85);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+            letter-spacing: 1.2px;
+            text-transform: uppercase;
+            font-size: 12px;
+            cursor: pointer;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        #info-toggle:hover { background: rgba(255,255,255,0.10); }
+
+        /* =========================
+           INFO PANEL (hidden by default)
+           ========================= */
+        #info-panel {
+            position: fixed;
+            inset: 0;
+            z-index: 60;
+
+            display: none; /* hidden by default */
+            pointer-events: none;
+        }
+
+        #info-panel.open {
+            display: block;
+            pointer-events: auto;
+        }
+
+        #info-backdrop {
+            position: absolute;
+            inset: 0;
+            background: rgba(0,0,0,0.45);
+            backdrop-filter: blur(2px);
+            -webkit-backdrop-filter: blur(2px);
+        }
+
+        #info-card {
+            position: absolute;
+            top: 16px;
+            left: 16px;
+            right: 16px;
+            margin: 0 auto;
+
+            max-width: 920px;
+            max-height: calc(100vh - 32px);
+
+            background: var(--panel-bg);
+            border: 1px solid var(--panel-border);
+            border-radius: 18px;
+
+            box-shadow: 0 12px 40px rgba(0,0,0,0.45);
+
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        #info-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+
+            padding: 14px 14px 12px 16px;
+            border-bottom: 1px solid rgba(255,255,255,0.10);
+        }
+
+        #info-title {
+            color: rgba(255,255,255,0.90);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+            letter-spacing: 1.2px;
+            text-transform: uppercase;
+            font-size: 13px;
+
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        #info-title .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 999px;
+            background: rgba(255,255,255,0.65);
+        }
+
+        #info-close {
+            width: 38px;
+            height: 38px;
+            border-radius: 12px;
+            border: 1px solid rgba(255,255,255,0.16);
+            background: rgba(255,255,255,0.06);
+            color: rgba(255,255,255,0.86);
+            cursor: pointer;
+
+            display: grid;
+            place-items: center;
+
+            font-size: 18px;
+            line-height: 1;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        #info-close:hover { background: rgba(255,255,255,0.10); }
+        #info-close:active { transform: scale(0.98); }
+
+        #info-content {
+            padding: 16px 18px 18px 18px;
+            overflow: auto;
+            color: var(--panel-text);
+            font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;
+            line-height: 1.55;
+        }
+
+        #info-content h2 {
+            margin: 0 0 10px 0;
+            font-size: 20px;
+            font-weight: 650;
+        }
+
+        #info-content h3 {
+            margin: 18px 0 8px 0;
+            font-size: 14px;
+            font-weight: 650;
+            letter-spacing: 0.3px;
+            text-transform: uppercase;
+            color: rgba(255,255,255,0.82);
+        }
+
+        #info-content p {
+            margin: 0 0 12px 0;
+            color: rgba(255,255,255,0.82);
+        }
+
+        #info-content .muted {
+            color: var(--panel-muted);
+        }
+
+        #info-content ul {
+            margin: 10px 0 14px 18px;
+            padding: 0;
+        }
+
+        #info-content li {
+            margin: 6px 0;
+            color: rgba(255,255,255,0.80);
+        }
+
+        #info-content code {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+            background: rgba(255,255,255,0.08);
+            border: 1px solid rgba(255,255,255,0.10);
+            padding: 2px 6px;
+            border-radius: 8px;
+            color: rgba(255,255,255,0.92);
+        }
+
+        #info-content blockquote {
+            margin: 14px 0;
+            padding: 10px 12px;
+            border-left: 3px solid rgba(255,255,255,0.22);
+            background: rgba(255,255,255,0.06);
+            border-radius: 10px;
+            color: rgba(255,255,255,0.78);
+        }
     </style>
 </head>
 <body>
 <div id="stage" aria-label="Fractal stage (fixed center)">
     <img id="img-next" class="layer" alt="" />
     <img id="img-curr" class="layer" alt="" />
+</div>
+
+<!-- Always-visible menu (independent of info box) -->
+<div id="topbar" aria-label="Location menu">
+    <div id="location-menu">
+        <div class="loc-item active" data-loc="seahorse" title="Seahorse Valley (placeholder)">Seahorse</div>
+        <div class="loc-item" data-loc="elephant" title="Elephant Valley (placeholder)">Elephant</div>
+        <div class="loc-item" data-loc="tip" title="Main Cardioid Tip (placeholder)">Tip</div>
+    </div>
+</div>
+
+<!-- Separate info toggle -->
+<div id="info-toggle" role="button" aria-label="Open info panel" tabindex="0" title="Info (I)">
+    INFO <span style="opacity:.6;">•</span> <span style="opacity:.8;">I</span>
+</div>
+
+<!-- Info panel overlay (hidden by default) -->
+<div id="info-panel" aria-hidden="true">
+    <div id="info-backdrop"></div>
+    <div id="info-card" role="dialog" aria-label="Information panel">
+        <div id="info-header">
+            <div id="info-title"><span class="dot"></span> Deep Dive Notes</div>
+            <div id="info-close" role="button" aria-label="Close info panel" title="Close (Esc)">×</div>
+        </div>
+        <div id="info-content">
+            <h2>Exploring the Mandelbrot Set</h2>
+            <p class="muted">
+                This panel is optional and hidden by default. It can contain longer-form text, links, or a guided tour.
+            </p>
+
+            <h3>What you’re seeing</h3>
+            <p>
+                Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed non orci euismod, posuere mi vitae, faucibus
+                justo. Pellentesque habitant morbi tristique senectus et netus et malesuada fames ac turpis egestas.
+                Integer sed mauris vitae massa tempus consequat. Donec at velit vitae mi finibus dictum.
+            </p>
+
+            <blockquote>
+                Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nunc vitae mi quis justo dictum dignissim.
+                Suspendisse potenti. Proin a sem in augue laoreet convallis.
+            </blockquote>
+
+            <h3>Controls</h3>
+            <ul>
+                <li><code>Wheel</code> / <code>Pinch</code> — continuous zoom</li>
+                <li><code>↑</code> / <code>↓</code> — hold to zoom in / out</li>
+                <li><code>I</code> — toggle this panel</li>
+                <li><code>Esc</code> — close this panel</li>
+            </ul>
+
+            <h3>More text (placeholder)</h3>
+            <p>
+                Curabitur dignissim, arcu id vulputate luctus, neque sapien sodales lectus, sed posuere ipsum justo at
+                velit. Maecenas non leo a odio hendrerit tempor. Integer at tellus eu ligula tristique consectetur.
+            </p>
+            <p>
+                Praesent non dui ut arcu porttitor rhoncus. Duis interdum, erat id vulputate tincidunt, turpis nisl
+                luctus nibh, quis sagittis justo mauris sed dolor. In finibus, sem sed ullamcorper luctus, arcu nunc
+                consectetur risus, vel consequat leo ipsum in lorem.
+            </p>
+            <p class="muted">
+                Later: this can be per-location content and can include images or deep links.
+            </p>
+        </div>
+    </div>
 </div>
 
 <div id="controls" aria-label="Zoom controls">
@@ -126,40 +442,48 @@
     // Infinite-loop Mandelbrot viewer (wraps frames smoothly)
     // =========================
 
-    // --- CONFIG ---
-    const TILE_PATH   = "./tiles_2560x1440";
+    const DEFAULT_SET = "seahorse_valley";
+    let activeSet = DEFAULT_SET;
+
+    function tileBase() {
+        return `./sets/${activeSet}`;
+    }
+
     const FILE_PREFIX = "frame_";
     const FILE_DIGITS = 5;
     const FILE_EXT    = ".png";
 
-    // If each file is one "zoom step", keep this 1.
-    // (If you later generate 4 frames per octave, set STEPS_PER_OCTAVE=4.)
     const STEPS_PER_OCTAVE = 1;
     const RATIO_PER_STEP = Math.pow(2, 1 / STEPS_PER_OCTAVE);
 
-    // You said you now have frame_00000..frame_00056
     const FIRST_FRAME = 0;
     const LAST_FRAME  = 56;
-
-    // OPTIONAL (recommended):
-    // If you have pure-black frames that make the seam obvious,
-    // remove them from playback here (keep files on disk, just don't show them).
-    //
-    // Example: if frames 46 and 47 are pure black, you can skip one:
-    // const PLAY_FRAMES = [...range(0,45), 47, ...range(48,56)];
-    //
-    // Default: play everything
     const PLAY_FRAMES = range(FIRST_FRAME, LAST_FRAME);
 
-    // 1x1 transparent pixel avoids broken “image icon” during swaps
     const BLANK_SRC = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
 
-    // --- DOM ---
     const imgCurr = document.getElementById("img-curr");
     const imgNext = document.getElementById("img-next");
     const hudText = document.getElementById("hud-text");
     const btnIn = document.getElementById("btn-in");
     const btnOut = document.getElementById("btn-out");
+
+    // Info panel DOM
+    const infoToggle = document.getElementById("info-toggle");
+    const infoPanel = document.getElementById("info-panel");
+    const infoBackdrop = document.getElementById("info-backdrop");
+    const infoClose = document.getElementById("info-close");
+
+    // Menu DOM (UI-only for now)
+    const menu = document.getElementById("location-menu");
+    const menuItems = Array.from(menu.querySelectorAll(".loc-item"));
+    menuItems.forEach(item => {
+        item.addEventListener("click", () => {
+            // UI-only: visually select, no switching logic yet
+            menuItems.forEach(i => i.classList.remove("active"));
+            item.classList.add("active");
+        });
+    });
 
     imgCurr.src = BLANK_SRC;
     imgNext.src = BLANK_SRC;
@@ -168,63 +492,51 @@
         return `${FILE_PREFIX}${String(i).padStart(FILE_DIGITS, "0")}${FILE_EXT}`;
     }
     function frameUrlByIndexNumber(n) {
-        return `${TILE_PATH}/${frameName(n)}`;
+        return `${tileBase()}/${frameName(n)}`;
     }
     function urlForPlayPos(playPosInt) {
         const idx = PLAY_FRAMES[mod(playPosInt, PLAY_FRAMES.length)];
         return frameUrlByIndexNumber(idx);
     }
 
-    // --- Preload cache ---
-    const cache = new Map(); // url -> Promise<url>
+    const cache = new Map();
     function preload(url) {
         if (cache.has(url)) return cache.get(url);
-
         const p = new Promise((resolve, reject) => {
             const im = new Image();
             im.decoding = "async";
             im.onload = async () => {
-                // decode() is nicer when available; ignore failures
                 if (im.decode) { try { await im.decode(); } catch (_) {} }
                 resolve(url);
             };
             im.onerror = () => reject(new Error("Failed to load " + url));
             im.src = url;
         });
-
         cache.set(url, p);
         return p;
     }
 
-    // --- State ---
-    // virtualPos moves continuously, wraps, and we derive the two visible frames from it
-    let virtualPos = 0.0;  // 0..PLAY_FRAMES.length (wraps)
+    let virtualPos = 0.0;
     let lastBase = null;
     let swapToken = 0;
 
     async function setSourcesForBase(baseInt) {
         const token = ++swapToken;
-
         const currUrl = urlForPlayPos(baseInt);
         const nextUrl = urlForPlayPos(baseInt + 1);
 
         try {
             const [u1, u2] = await Promise.all([preload(currUrl), preload(nextUrl)]);
             if (token !== swapToken) return;
-
             imgCurr.src = u1;
             imgNext.src = u2;
-
-            // Prefetch one more ahead to reduce seam hiccups
             preload(urlForPlayPos(baseInt + 2)).catch(() => {});
         } catch (e) {
             hudText.textContent = `⚠️ ${String(e.message || e)}`;
-            // keep showing whatever was last valid
         }
     }
 
     function updateView() {
-        // keep virtualPos bounded to avoid floating drift
         const len = PLAY_FRAMES.length;
         while (virtualPos < 0) virtualPos += len;
         while (virtualPos >= len) virtualPos -= len;
@@ -232,50 +544,70 @@
         const base = Math.floor(virtualPos);
         const f = virtualPos - base;
 
-        // load sources when we cross into a new base frame
         if (base !== lastBase) {
             lastBase = base;
             setSourcesForBase(base);
         }
 
-        // scale blend
         const sCurr = Math.pow(RATIO_PER_STEP, f);
         const sNext = Math.pow(RATIO_PER_STEP, f - 1);
 
         imgCurr.style.transform = `scale(${sCurr})`;
         imgNext.style.transform = `scale(${sNext})`;
 
-        // “energy preserving” crossfade
         const opacityCurr = Math.cos(f * Math.PI * 0.5);
         const opacityNext = Math.sin(f * Math.PI * 0.5);
 
         imgCurr.style.opacity = opacityCurr.toFixed(4);
         imgNext.style.opacity = opacityNext.toFixed(4);
 
-        // HUD: show which underlying file indices we're between
         const currIdx = PLAY_FRAMES[mod(base, len)];
         const nextIdx = PLAY_FRAMES[mod(base + 1, len)];
         const depthLog2 = (currIdx + f) / STEPS_PER_OCTAVE;
         hudText.textContent = `Depth: 2^${depthLog2.toFixed(3)}   •   ${currIdx} → ${nextIdx}`;
     }
 
-    // --- Helpers ---
     function mod(n, m) { return ((n % m) + m) % m; }
-    function range(a, b) {
-        const out = [];
-        for (let i = a; i <= b; i++) out.push(i);
-        return out;
+    function range(a, b) { const out = []; for (let i = a; i <= b; i++) out.push(i); return out; }
+
+    // =========================
+    // INFO PANEL LOGIC
+    // =========================
+    function openInfo() {
+        infoPanel.classList.add("open");
+        infoPanel.setAttribute("aria-hidden", "false");
+    }
+    function closeInfo() {
+        infoPanel.classList.remove("open");
+        infoPanel.setAttribute("aria-hidden", "true");
+    }
+    function toggleInfo() {
+        if (infoPanel.classList.contains("open")) closeInfo();
+        else openInfo();
     }
 
-    // =========================
-    // INPUTS
-    // =========================
+    infoToggle.addEventListener("click", toggleInfo);
+    infoToggle.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleInfo(); }
+    });
+    infoBackdrop.addEventListener("click", closeInfo);
+    infoClose.addEventListener("click", closeInfo);
 
-    // Wheel (RAF throttled)
+    window.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closeInfo();
+        if (e.key === "i" || e.key === "I") toggleInfo();
+    });
+
+    // =========================
+    // INPUTS (zoom controls remain independent)
+    // =========================
     let wheelDelta = 0;
     let wheelRaf = false;
 
     window.addEventListener("wheel", (e) => {
+        // If info is open, allow normal scrolling inside panel
+        if (infoPanel.classList.contains("open")) return;
+
         e.preventDefault();
         wheelDelta += e.deltaY;
 
@@ -283,38 +615,31 @@
             wheelRaf = true;
             requestAnimationFrame(() => {
                 wheelRaf = false;
-
-                // tune: smaller = slower zoom
                 const sensitivity = 0.0015;
-
-                // same direction as your previous version:
-                // scroll down (positive deltaY) => goes forward in frames
                 virtualPos += wheelDelta * sensitivity;
                 wheelDelta = 0;
-
                 updateView();
             });
         }
     }, { passive: false });
 
-    // Keyboard hold-to-zoom
     let keyDir = 0;
     let keyRaf = null;
 
     function keyLoop() {
         if (keyDir === 0) { keyRaf = null; return; }
-        const speed = 0.02; // steps per frame
+        const speed = 0.02;
         virtualPos += keyDir * speed;
         updateView();
         keyRaf = requestAnimationFrame(keyLoop);
     }
 
     window.addEventListener("keydown", (e) => {
-        if (e.code === "ArrowUp") {
-            keyDir = +1; if (!keyRaf) keyLoop();
-        } else if (e.code === "ArrowDown") {
-            keyDir = -1; if (!keyRaf) keyLoop();
-        }
+        // If info open, don't hijack arrows for zoom
+        if (infoPanel.classList.contains("open")) return;
+
+        if (e.code === "ArrowUp") { keyDir = +1; if (!keyRaf) keyLoop(); }
+        else if (e.code === "ArrowDown") { keyDir = -1; if (!keyRaf) keyLoop(); }
     });
 
     window.addEventListener("keyup", (e) => {
@@ -322,19 +647,10 @@
         if (e.code === "ArrowDown" && keyDir === -1) keyDir = 0;
     });
 
-    // On-screen buttons
     function bindHold(button, dir) {
         let pressed = false;
-
-        const start = () => {
-            pressed = true;
-            keyDir = dir;
-            if (!keyRaf) keyLoop();
-        };
-        const stop = () => {
-            pressed = false;
-            if (keyDir === dir) keyDir = 0;
-        };
+        const start = () => { pressed = true; keyDir = dir; if (!keyRaf) keyLoop(); };
+        const stop = () => { pressed = false; if (keyDir === dir) keyDir = 0; };
 
         button.addEventListener("mousedown", start);
         window.addEventListener("mouseup", stop);
@@ -349,7 +665,6 @@
     bindHold(btnIn, +1);
     bindHold(btnOut, -1);
 
-    // Pinch zoom
     let pinchStartDist = null;
     function dist(t1, t2) {
         const dx = t1.clientX - t2.clientX;
@@ -358,18 +673,17 @@
     }
 
     window.addEventListener("touchstart", (e) => {
+        if (infoPanel.classList.contains("open")) return;
         if (e.touches.length === 2) pinchStartDist = dist(e.touches[0], e.touches[1]);
     }, { passive: true });
 
     window.addEventListener("touchmove", (e) => {
+        if (infoPanel.classList.contains("open")) return;
         if (e.touches.length === 2 && pinchStartDist) {
             const d = dist(e.touches[0], e.touches[1]);
             const ratio = d / pinchStartDist;
             const dz = Math.log2(ratio);
-
-            // pinch out => zoom in (same as your previous: subtract dz)
             virtualPos -= dz;
-
             pinchStartDist = d;
             updateView();
         }
@@ -381,10 +695,7 @@
     // =========================
     // INIT
     // =========================
-    // start at the “original” first frame
     virtualPos = 0.0;
-
-    // preload initial pair + render
     setSourcesForBase(0).finally(() => updateView());
 </script>
 </body>

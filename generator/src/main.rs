@@ -25,7 +25,7 @@ const HEIGHT: u32 = 1440;
 const MAIN_MAX_ZOOM: u32 = 45;
 
 // Output folder
-const OUT_DIR: &str = "../tiles_2560x1440";
+const OUT_DIR: &str = "../seahorse_valley";
 
 // Target deep center (your Seahorse valley)
 const CX_STR: &str = "-0.743643887037151";
