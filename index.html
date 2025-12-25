@@ -118,7 +118,7 @@
             left: 16px;
             right: 16px;
             z-index: 45;
-            pointer-events: none; /* only children should receive input */
+            pointer-events: none;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -155,13 +155,8 @@
             transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
         }
 
-        .loc-item:hover {
-            background: rgba(255,255,255,0.10);
-        }
-
-        .loc-item:active {
-            transform: scale(0.98);
-        }
+        .loc-item:hover { background: rgba(255,255,255,0.10); }
+        .loc-item:active { transform: scale(0.98); }
 
         .loc-item.active {
             background: rgba(255,255,255,0.14);
@@ -174,7 +169,7 @@
             position: fixed;
             top: 16px;
             left: 16px;
-            z-index: 46; /* above topbar */
+            z-index: 46;
             pointer-events: auto;
 
             display: inline-flex;
@@ -206,8 +201,7 @@
             position: fixed;
             inset: 0;
             z-index: 60;
-
-            display: none; /* hidden by default */
+            display: none;
             pointer-events: none;
         }
 
@@ -302,12 +296,7 @@
             line-height: 1.55;
         }
 
-        #info-content h2 {
-            margin: 0 0 10px 0;
-            font-size: 20px;
-            font-weight: 650;
-        }
-
+        #info-content h2 { margin: 0 0 10px 0; font-size: 20px; font-weight: 650; }
         #info-content h3 {
             margin: 18px 0 8px 0;
             font-size: 14px;
@@ -316,26 +305,10 @@
             text-transform: uppercase;
             color: rgba(255,255,255,0.82);
         }
-
-        #info-content p {
-            margin: 0 0 12px 0;
-            color: rgba(255,255,255,0.82);
-        }
-
-        #info-content .muted {
-            color: var(--panel-muted);
-        }
-
-        #info-content ul {
-            margin: 10px 0 14px 18px;
-            padding: 0;
-        }
-
-        #info-content li {
-            margin: 6px 0;
-            color: rgba(255,255,255,0.80);
-        }
-
+        #info-content p { margin: 0 0 12px 0; color: rgba(255,255,255,0.82); }
+        #info-content .muted { color: var(--panel-muted); }
+        #info-content ul { margin: 10px 0 14px 18px; padding: 0; }
+        #info-content li { margin: 6px 0; color: rgba(255,255,255,0.80); }
         #info-content code {
             font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
             background: rgba(255,255,255,0.08);
@@ -344,7 +317,6 @@
             border-radius: 8px;
             color: rgba(255,255,255,0.92);
         }
-
         #info-content blockquote {
             margin: 14px 0;
             padding: 10px 12px;
@@ -364,9 +336,9 @@
 <!-- Always-visible menu (independent of info box) -->
 <div id="topbar" aria-label="Location menu">
     <div id="location-menu">
-        <div class="loc-item active" data-loc="seahorse" title="Seahorse Valley (placeholder)">Seahorse</div>
-        <div class="loc-item" data-loc="elephant" title="Elephant Valley (placeholder)">Elephant</div>
-        <div class="loc-item" data-loc="tip" title="Main Cardioid Tip (placeholder)">Tip</div>
+        <div class="loc-item active" data-set="seahorse_valley" title="Seahorse Valley (ready)">Seahorse</div>
+        <div class="loc-item" data-set="elephant_valley" title="Elephant Valley (placeholder)">Elephant</div>
+        <div class="loc-item" data-set="mandelbrot_tip" title="Main Cardioid Tip (placeholder)">Tip</div>
     </div>
 </div>
 
@@ -440,28 +412,47 @@
 <script>
     // =========================
     // Infinite-loop Mandelbrot viewer (wraps frames smoothly)
+    // Tiles served from GCS (Option B)
     // =========================
+
+    // ---- GCS ----
+    const GCS_BUCKET = "mandelbrot-set-by-michal-filipek";
+    // Expected structure in bucket:
+    // gs://<bucket>/sets/<set_name>/frame_00000.png ...
+    const GCS_BASE = `https://storage.googleapis.com/${GCS_BUCKET}/sets`;
+
+    // ---- Sets (add more later) ----
+    // NOTE: for now Elephant/Tip are placeholders; they will try to load and show an error until you upload them.
+    const SETS = {
+        seahorse_valley: { label: "Seahorse", first: 0, last: 56 },
+        elephant_valley: { label: "Elephant", first: 0, last: 56 },
+        mandelbrot_tip:  { label: "Tip",      first: 0, last: 56 },
+    };
 
     const DEFAULT_SET = "seahorse_valley";
     let activeSet = DEFAULT_SET;
 
     function tileBase() {
-        return `./sets/${activeSet}`;
+        return `${GCS_BASE}/${activeSet}`;
     }
 
+    // ---- File format ----
     const FILE_PREFIX = "frame_";
     const FILE_DIGITS = 5;
     const FILE_EXT    = ".png";
 
+    // ---- Zoom / blending ----
     const STEPS_PER_OCTAVE = 1;
     const RATIO_PER_STEP = Math.pow(2, 1 / STEPS_PER_OCTAVE);
 
-    const FIRST_FRAME = 0;
-    const LAST_FRAME  = 56;
-    const PLAY_FRAMES = range(FIRST_FRAME, LAST_FRAME);
+    // ---- Playback list ----
+    // Uses active set's first/last (so each set can have different frame counts later)
+    let PLAY_FRAMES = [];
 
+    // 1x1 transparent pixel avoids broken “image icon” during swaps
     const BLANK_SRC = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
 
+    // ---- DOM ----
     const imgCurr = document.getElementById("img-curr");
     const imgNext = document.getElementById("img-next");
     const hudText = document.getElementById("hud-text");
@@ -474,19 +465,16 @@
     const infoBackdrop = document.getElementById("info-backdrop");
     const infoClose = document.getElementById("info-close");
 
-    // Menu DOM (UI-only for now)
+    // Menu DOM
     const menu = document.getElementById("location-menu");
     const menuItems = Array.from(menu.querySelectorAll(".loc-item"));
-    menuItems.forEach(item => {
-        item.addEventListener("click", () => {
-            // UI-only: visually select, no switching logic yet
-            menuItems.forEach(i => i.classList.remove("active"));
-            item.classList.add("active");
-        });
-    });
 
     imgCurr.src = BLANK_SRC;
     imgNext.src = BLANK_SRC;
+
+    // ---- Helpers ----
+    function mod(n, m) { return ((n % m) + m) % m; }
+    function range(a, b) { const out = []; for (let i = a; i <= b; i++) out.push(i); return out; }
 
     function frameName(i) {
         return `${FILE_PREFIX}${String(i).padStart(FILE_DIGITS, "0")}${FILE_EXT}`;
@@ -499,9 +487,12 @@
         return frameUrlByIndexNumber(idx);
     }
 
-    const cache = new Map();
+    // ---- Preload cache ----
+    // IMPORTANT: cache keys include the full URL, so switching sets doesn't collide.
+    const cache = new Map(); // url -> Promise<url>
     function preload(url) {
         if (cache.has(url)) return cache.get(url);
+
         const p = new Promise((resolve, reject) => {
             const im = new Image();
             im.decoding = "async";
@@ -512,32 +503,61 @@
             im.onerror = () => reject(new Error("Failed to load " + url));
             im.src = url;
         });
+
         cache.set(url, p);
         return p;
     }
 
-    let virtualPos = 0.0;
+    // ---- State ----
+    let virtualPos = 0.0;  // continuous, wraps
     let lastBase = null;
     let swapToken = 0;
 
+    function configureSet(setName) {
+        activeSet = setName;
+
+        const cfg = SETS[activeSet];
+        PLAY_FRAMES = range(cfg.first, cfg.last);
+
+        // Reset view cleanly (avoid “half-old/half-new” blend)
+        virtualPos = 0.0;
+        lastBase = null;
+        swapToken++; // cancel in-flight swaps
+
+        imgCurr.src = BLANK_SRC;
+        imgNext.src = BLANK_SRC;
+
+        // Kickstart new sources
+        setSourcesForBase(0).finally(() => updateView());
+    }
+
     async function setSourcesForBase(baseInt) {
         const token = ++swapToken;
+
         const currUrl = urlForPlayPos(baseInt);
         const nextUrl = urlForPlayPos(baseInt + 1);
 
         try {
             const [u1, u2] = await Promise.all([preload(currUrl), preload(nextUrl)]);
             if (token !== swapToken) return;
+
             imgCurr.src = u1;
             imgNext.src = u2;
+
+            // Prefetch one more ahead to reduce seam hiccups
             preload(urlForPlayPos(baseInt + 2)).catch(() => {});
         } catch (e) {
-            hudText.textContent = `⚠️ ${String(e.message || e)}`;
+            const msg = String(e.message || e);
+            const cfg = SETS[activeSet];
+            hudText.textContent = `⚠️ ${cfg.label}: ${msg}`;
         }
     }
 
     function updateView() {
         const len = PLAY_FRAMES.length;
+        if (!len) return;
+
+        // keep virtualPos bounded to avoid floating drift
         while (virtualPos < 0) virtualPos += len;
         while (virtualPos >= len) virtualPos -= len;
 
@@ -549,26 +569,43 @@
             setSourcesForBase(base);
         }
 
+        // scale blend
         const sCurr = Math.pow(RATIO_PER_STEP, f);
         const sNext = Math.pow(RATIO_PER_STEP, f - 1);
 
         imgCurr.style.transform = `scale(${sCurr})`;
         imgNext.style.transform = `scale(${sNext})`;
 
+        // energy-preserving crossfade
         const opacityCurr = Math.cos(f * Math.PI * 0.5);
         const opacityNext = Math.sin(f * Math.PI * 0.5);
 
         imgCurr.style.opacity = opacityCurr.toFixed(4);
         imgNext.style.opacity = opacityNext.toFixed(4);
 
+        // HUD
         const currIdx = PLAY_FRAMES[mod(base, len)];
         const nextIdx = PLAY_FRAMES[mod(base + 1, len)];
         const depthLog2 = (currIdx + f) / STEPS_PER_OCTAVE;
-        hudText.textContent = `Depth: 2^${depthLog2.toFixed(3)}   •   ${currIdx} → ${nextIdx}`;
+
+        const cfg = SETS[activeSet];
+        hudText.textContent = `${cfg.label}  •  Depth: 2^${depthLog2.toFixed(3)}   •   ${currIdx} → ${nextIdx}`;
     }
 
-    function mod(n, m) { return ((n % m) + m) % m; }
-    function range(a, b) { const out = []; for (let i = a; i <= b; i++) out.push(i); return out; }
+    // =========================
+    // MENU (visual + set switch)
+    // =========================
+    menuItems.forEach(item => {
+        item.addEventListener("click", () => {
+            const setName = item.getAttribute("data-set");
+            if (!SETS[setName]) return;
+
+            menuItems.forEach(i => i.classList.remove("active"));
+            item.classList.add("active");
+
+            configureSet(setName);
+        });
+    });
 
     // =========================
     // INFO PANEL LOGIC
@@ -605,7 +642,6 @@
     let wheelRaf = false;
 
     window.addEventListener("wheel", (e) => {
-        // If info is open, allow normal scrolling inside panel
         if (infoPanel.classList.contains("open")) return;
 
         e.preventDefault();
@@ -635,7 +671,6 @@
     }
 
     window.addEventListener("keydown", (e) => {
-        // If info open, don't hijack arrows for zoom
         if (infoPanel.classList.contains("open")) return;
 
         if (e.code === "ArrowUp") { keyDir = +1; if (!keyRaf) keyLoop(); }
@@ -695,8 +730,10 @@
     // =========================
     // INIT
     // =========================
-    virtualPos = 0.0;
-    setSourcesForBase(0).finally(() => updateView());
+    // Set correct initial active button
+    menuItems.forEach(i => i.classList.toggle("active", i.getAttribute("data-set") === DEFAULT_SET));
+
+    configureSet(DEFAULT_SET);
 </script>
 </body>
 </html>
