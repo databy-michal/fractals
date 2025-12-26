@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# =========================
+# gen_one.sh
+# Generate ONE variant for seahorse_valley (and optionally upload to GCS)
+#
+# Usage:
+#   ./gen_one.sh l_2560x1440
+#   ./gen_one.sh p_1080x1920 --main-only
+#   ./gen_one.sh l_1280x720 --from 0 --to 20 --main-only
+#   BUCKET="mandelbrot-set-by-michal-filipek" ./gen_one.sh l_1920x1080 --upload
+#
+# Notes:
+# - Runs from repo root OR from generator/ (it will cd as needed)
+# - Assumes your Rust generator crate lives in: generator/
+# - Output expected in: output/sets/seahorse_valley/<variant>/
+# - Upload target: gs://$BUCKET/sets/seahorse_valley/<variant>/
+# =========================
+
+VARIANT="${1:-}"
+if [[ -z "${VARIANT}" || "${VARIANT}" == "-h" || "${VARIANT}" == "--help" ]]; then
+  echo "Usage: $0 <variant_key> [--from N --to N] [--main-only|--prelude-only] [--upload]"
+  echo "Example: $0 l_2560x1440"
+  exit 1
+fi
+shift || true
+
+UPLOAD="false"
+GEN_ARGS=()
+
+# Parse passthrough args + our --upload flag
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --upload)
+      UPLOAD="true"
+      shift
+      ;;
+    --from|--to|--variant)
+      # pass through with value
+      GEN_ARGS+=("$1" "${2:-}")
+      shift 2
+      ;;
+    --main-only|--prelude-only)
+      GEN_ARGS+=("$1")
+      shift
+      ;;
+    *)
+      echo "Unknown arg: $1"
+      exit 2
+      ;;
+  esac
+done
+
+# Locate repo root (where generator/ exists)
+if [[ -d "./generator" ]]; then
+  REPO_ROOT="."
+elif [[ -d "../generator" ]]; then
+  REPO_ROOT=".."
+else
+  echo "ERROR: can't find generator/ directory (run from repo root or generator/ sibling)."
+  exit 2
+fi
+
+GEN_DIR="${REPO_ROOT}/generator"
+OUT_DIR="${REPO_ROOT}/output/sets/seahorse_valley/${VARIANT}"
+
+echo "=============================="
+echo "🧩 Variant: ${VARIANT}"
+echo "📁 Generator: ${GEN_DIR}"
+echo "📦 Output:    ${OUT_DIR}"
+echo "=============================="
+
+pushd "${GEN_DIR}" >/dev/null
+
+# Generate
+cargo run --release -- "${VARIANT}" "${GEN_ARGS[@]}"
+
+popd >/dev/null
+
+echo "✅ Generated: ${OUT_DIR}"
+
+if [[ "${UPLOAD}" == "true" ]]; then
+  : "${BUCKET:?ERROR: BUCKET env var not set. Example: BUCKET='mandelbrot-set-by-michal-filipek' $0 l_2560x1440 --upload}"
+
+  DEST="gs://${BUCKET}/sets/seahorse_valley/${VARIANT}"
+
+  echo "=============================="
+  echo "☁️  Uploading to: ${DEST}"
+  echo "=============================="
+
+  # rsync is nice: incremental, deletes removed files if you add -d
+  gcloud storage rsync -r "${OUT_DIR}" "${DEST}"
+
+  echo "✅ Uploaded to: ${DEST}"
+fi
