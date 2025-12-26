@@ -326,17 +326,17 @@
             color: rgba(255,255,255,0.78);
         }
     </style>
+
+    <!-- Helps reduce TLS/connection setup latency to GCS -->
     <link rel="preconnect" href="https://storage.googleapis.com" crossorigin>
     <link rel="dns-prefetch" href="//storage.googleapis.com">
-
 </head>
 <body>
 <div id="stage" aria-label="Fractal stage (fixed center)">
-    <img id="img-next" class="layer" alt="" />
-    <img id="img-curr" class="layer" alt="" />
+    <img id="img-next" class="layer" alt="" decoding="async" />
+    <img id="img-curr" class="layer" alt="" decoding="async" />
 </div>
 
-<!-- Always-visible menu (independent of info box) -->
 <div id="topbar" aria-label="Location menu">
     <div id="location-menu">
         <div class="loc-item active" data-set="seahorse_valley" title="Seahorse Valley (ready)">Seahorse</div>
@@ -345,12 +345,10 @@
     </div>
 </div>
 
-<!-- Separate info toggle -->
 <div id="info-toggle" role="button" aria-label="Open info panel" tabindex="0" title="Info (I)">
     INFO <span style="opacity:.6;">•</span> <span style="opacity:.8;">I</span>
 </div>
 
-<!-- Info panel overlay (hidden by default) -->
 <div id="info-panel" aria-hidden="true">
     <div id="info-backdrop"></div>
     <div id="info-card" role="dialog" aria-label="Information panel">
@@ -389,11 +387,6 @@
                 Curabitur dignissim, arcu id vulputate luctus, neque sapien sodales lectus, sed posuere ipsum justo at
                 velit. Maecenas non leo a odio hendrerit tempor. Integer at tellus eu ligula tristique consectetur.
             </p>
-            <p>
-                Praesent non dui ut arcu porttitor rhoncus. Duis interdum, erat id vulputate tincidunt, turpis nisl
-                luctus nibh, quis sagittis justo mauris sed dolor. In finibus, sem sed ullamcorper luctus, arcu nunc
-                consectetur risus, vel consequat leo ipsum in lorem.
-            </p>
             <p class="muted">
                 Later: this can be per-location content and can include images or deep links.
             </p>
@@ -415,17 +408,14 @@
 <script>
     // =========================
     // Infinite-loop Mandelbrot viewer (wraps frames smoothly)
-    // Tiles served from GCS (Option B)
+    // Tiles served from GCS
     // =========================
 
     // ---- GCS ----
     const GCS_BUCKET = "mandelbrot-set-by-michal-filipek";
-    // Expected structure in bucket:
-    // gs://<bucket>/sets/<set_name>/frame_00000.png ...
     const GCS_BASE = `https://storage.googleapis.com/${GCS_BUCKET}/sets`;
 
-    // ---- Sets (add more later) ----
-    // NOTE: for now Elephant/Tip are placeholders; they will try to load and show an error until you upload them.
+    // ---- Sets (per-set frame counts supported) ----
     const SETS = {
         seahorse_valley: { label: "Seahorse", first: 0, last: 56 },
         elephant_valley: { label: "Elephant", first: 0, last: 56 },
@@ -448,8 +438,11 @@
     const STEPS_PER_OCTAVE = 1;
     const RATIO_PER_STEP = Math.pow(2, 1 / STEPS_PER_OCTAVE);
 
-    // ---- Playback list ----
-    // Uses active set's first/last (so each set can have different frame counts later)
+    // ---- Preload window (tune these) ----
+    const WARM_AHEAD = 10;
+    const WARM_BEHIND = 2;
+
+    // ---- Playback list (computed per set) ----
     let PLAY_FRAMES = [];
 
     // 1x1 transparent pixel avoids broken “image icon” during swaps
@@ -490,9 +483,10 @@
         return frameUrlByIndexNumber(idx);
     }
 
-    // ---- Preload cache ----
-    // IMPORTANT: cache keys include the full URL, so switching sets doesn't collide.
+    // ---- Preload cache + ready set (decoded) ----
     const cache = new Map(); // url -> Promise<url>
+    const ready = new Set(); // url strings that finished load + decode
+
     function preload(url) {
         if (cache.has(url)) return cache.get(url);
 
@@ -500,7 +494,9 @@
             const im = new Image();
             im.decoding = "async";
             im.onload = async () => {
+                // decode() is nice when available; ignore failures
                 if (im.decode) { try { await im.decode(); } catch (_) {} }
+                ready.add(url);
                 resolve(url);
             };
             im.onerror = () => reject(new Error("Failed to load " + url));
@@ -511,44 +507,52 @@
         return p;
     }
 
-    // ---- State ----
-    let virtualPos = 0.0;  // continuous, wraps
-    let lastBase = null;
-    let swapToken = 0;
-
-    function configureSet(setName) {
-        activeSet = setName;
-
-        const cfg = SETS[activeSet];
-        PLAY_FRAMES = range(cfg.first, cfg.last);
-
-        // Reset view cleanly (avoid “half-old/half-new” blend)
-        virtualPos = 0.0;
-        lastBase = null;
-        swapToken++; // cancel in-flight swaps
-
-        imgCurr.src = BLANK_SRC;
-        imgNext.src = BLANK_SRC;
-
-        // Kickstart new sources
-        setSourcesForBase(0).finally(() => updateView());
+    function warmAround(baseInt) {
+        // background warmup: 2 behind + 10 ahead (tweak above)
+        for (let k = -WARM_BEHIND; k <= WARM_AHEAD; k++) {
+            preload(urlForPlayPos(baseInt + k)).catch(() => {});
+        }
     }
+
+    function isReadyForBase(baseInt) {
+        // we need BOTH base and base+1 to crossfade properly
+        return ready.has(urlForPlayPos(baseInt)) && ready.has(urlForPlayPos(baseInt + 1));
+    }
+
+    function scheduleWarm(baseInt) {
+        if ("requestIdleCallback" in window) {
+            window.requestIdleCallback(() => warmAround(baseInt), { timeout: 250 });
+        } else {
+            setTimeout(() => warmAround(baseInt), 0);
+        }
+    }
+
+    // ---- State ----
+    let virtualPos = 0.0;        // continuous, wraps
+    let lastBase = null;         // last committed base (integer)
+    let swapToken = 0;           // cancels in-flight swaps
+    let lastVirtualPos = 0.0;    // to infer direction
+    let lastWarmBase = null;     // only warm when base changes
 
     async function setSourcesForBase(baseInt) {
         const token = ++swapToken;
-
         const currUrl = urlForPlayPos(baseInt);
         const nextUrl = urlForPlayPos(baseInt + 1);
 
+        // Ensure these are being loaded now (even before they become "ready")
+        const p1 = preload(currUrl);
+        const p2 = preload(nextUrl);
+
         try {
-            const [u1, u2] = await Promise.all([preload(currUrl), preload(nextUrl)]);
+            const [u1, u2] = await Promise.all([p1, p2]);
             if (token !== swapToken) return;
 
             imgCurr.src = u1;
             imgNext.src = u2;
 
-            // Prefetch one more ahead to reduce seam hiccups
-            preload(urlForPlayPos(baseInt + 2)).catch(() => {});
+            // Warm more (idle) to avoid stutter on real network
+            scheduleWarm(baseInt);
+
         } catch (e) {
             const msg = String(e.message || e);
             const cfg = SETS[activeSet];
@@ -556,33 +560,86 @@
         }
     }
 
+    function configureSet(setName) {
+        activeSet = setName;
+
+        const cfg = SETS[activeSet];
+        PLAY_FRAMES = range(cfg.first, cfg.last);
+
+        // Reset view cleanly
+        virtualPos = 0.0;
+        lastVirtualPos = 0.0;
+        lastBase = null;
+        lastWarmBase = null;
+        swapToken++; // cancel in-flight swaps
+
+        // Clear preload state to avoid unlimited memory as you add sets later
+        cache.clear();
+        ready.clear();
+
+        imgCurr.src = BLANK_SRC;
+        imgNext.src = BLANK_SRC;
+
+        setSourcesForBase(0).finally(() => updateView());
+    }
+
     function updateView() {
         const len = PLAY_FRAMES.length;
         if (!len) return;
 
-        // keep virtualPos bounded to avoid floating drift
+        // bounded wrap
         while (virtualPos < 0) virtualPos += len;
         while (virtualPos >= len) virtualPos -= len;
 
-        const base = Math.floor(virtualPos);
-        const f = virtualPos - base;
+        let base = Math.floor(virtualPos);
+        let f = virtualPos - base;
 
+        // Determine direction robustly with wrap
+        let delta = virtualPos - lastVirtualPos;
+        if (delta > len / 2) delta -= len;
+        if (delta < -len / 2) delta += len;
+
+        // "Don't outrun the network":
+        // if we are trying to enter a new base that's not ready, clamp at edge of lastBase.
+        if (lastBase !== null && base !== lastBase && !isReadyForBase(base)) {
+            const edgeForward = 0.98;
+            const edgeBackward = 0.02;
+
+            if (delta >= 0) {
+                virtualPos = lastBase + edgeForward;
+            } else {
+                virtualPos = lastBase + edgeBackward;
+            }
+
+            // recompute after clamp (and wrap again)
+            while (virtualPos < 0) virtualPos += len;
+            while (virtualPos >= len) virtualPos -= len;
+
+            base = Math.floor(virtualPos);
+            f = virtualPos - base;
+        }
+
+        // Now commit base change
         if (base !== lastBase) {
             lastBase = base;
             setSourcesForBase(base);
+
+            // Warm window when base changes (idle)
+            if (base !== lastWarmBase) {
+                lastWarmBase = base;
+                scheduleWarm(base);
+            }
         }
 
         // scale blend
         const sCurr = Math.pow(RATIO_PER_STEP, f);
         const sNext = Math.pow(RATIO_PER_STEP, f - 1);
-
         imgCurr.style.transform = `scale(${sCurr})`;
         imgNext.style.transform = `scale(${sNext})`;
 
         // energy-preserving crossfade
         const opacityCurr = Math.cos(f * Math.PI * 0.5);
         const opacityNext = Math.sin(f * Math.PI * 0.5);
-
         imgCurr.style.opacity = opacityCurr.toFixed(4);
         imgNext.style.opacity = opacityNext.toFixed(4);
 
@@ -592,7 +649,10 @@
         const depthLog2 = (currIdx + f) / STEPS_PER_OCTAVE;
 
         const cfg = SETS[activeSet];
-        hudText.textContent = `${cfg.label}  •  Depth: 2^${depthLog2.toFixed(3)}   •   ${currIdx} → ${nextIdx}`;
+        const buffering = (!isReadyForBase(base) ? "  •  BUFFERING…" : "");
+        hudText.textContent = `${cfg.label}  •  Depth: 2^${depthLog2.toFixed(3)}   •   ${currIdx} → ${nextIdx}${buffering}`;
+
+        lastVirtualPos = virtualPos;
     }
 
     // =========================
@@ -733,9 +793,7 @@
     // =========================
     // INIT
     // =========================
-    // Set correct initial active button
     menuItems.forEach(i => i.classList.toggle("active", i.getAttribute("data-set") === DEFAULT_SET));
-
     configureSet(DEFAULT_SET);
 </script>
 </body>
