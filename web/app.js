@@ -549,7 +549,7 @@
             const dz = Math.log2(ratio);
 
             // pinch out => zoom in
-            state.virtualPos -= dz;
+            state.virtualPos += dz;
 
             pinchStartDist = d;
             updateView();
