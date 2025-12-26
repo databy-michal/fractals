@@ -18,7 +18,7 @@ use std::time::Instant;
 // =====================
 // CONFIG
 // =====================
-const WIDTH: u32 = 2560;
+const WIDTH: u32 = 720;
 const HEIGHT: u32 = 1440;
 
 // Your “barrier” / last main frame you keep

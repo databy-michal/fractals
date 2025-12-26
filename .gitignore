@@ -1,34 +1,67 @@
-# --- Rust/Cargo ---
-# Ignore the target directory where the compiled binary lives
-**/target/
-# If you have multiple Rust projects, this captures all of them
-target/
+# =========================
+# OS / editor junk
+# =========================
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*.tmp
+*.bak
+*.log
 
-# --- Fractal Data (Crucial!) ---
-# Never commit the generated tiles_2nd_try. They are too many and too large.
-# We only want to keep the code that generates them.
-tiles_2nd_try/
-*.png
-
-# --- IDEs & Editors ---
-# JetBrains (RustRover, IntelliJ, etc.)
+# JetBrains
 .idea/
 *.iml
 
 # VS Code
 .vscode/
 
-# Vim / Emacs
-*~
-*.swp
-*.swo
+# =========================
+# Rust / Cargo
+# =========================
+target/
+**/target/
+Cargo.lock
 
-# --- OS Specific ---
-.DS_Store
-Thumbs.db
+# Rust toolchain / local config
+rust-toolchain.toml.bak
+.rustfmt.toml.bak
 
-# --- Miscellaneous ---
-# If you decide to store your Python venv or local server logs
-venv/
-.venv/
-*.log
+# =========================
+# Generated fractal assets (DO NOT COMMIT)
+# =========================
+# Cloud-served sets (big files)
+sets/
+
+# Local generation outputs (if you keep these around)
+tiles_*/
+**/tiles_*/
+
+# Common image outputs
+*.png
+*.webp
+*.avif
+
+# If you want to keep some images tracked, add exceptions like:
+# !assets/
+# !assets/**/*.png
+
+# =========================
+# Node / tooling (if you ever add build tooling)
+# =========================
+node_modules/
+dist/
+build/
+.cache/
+.parcel-cache/
+
+# =========================
+# Env / secrets
+# =========================
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.json
+!.vscode/*.json
