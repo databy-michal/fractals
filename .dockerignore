@@ -1,0 +1,10 @@
+.git
+.gitignore
+generator/target
+**/target
+**/*.png
+**/*.webp
+**/*.avif
+sets
+node_modules
+.DS_Store
