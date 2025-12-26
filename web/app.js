@@ -4,6 +4,9 @@
    - per-set switching
    - auto variant selection by orientation + viewport + (optional) network hints
    - sliding preload window + "don't outrun network" clamp
+   - NEW:
+     * Portrait: swipe left/right to switch sets
+     * Desktop/keyboard: ArrowLeft/ArrowRight to switch sets
    ========================================================================== */
 
 (() => {
@@ -31,23 +34,26 @@
     const SETS = {
         seahorse_valley: { label: "Seahorse", first: 0, last: 56 },
         elephant_valley: { label: "Elephant", first: 0, last: 56 },
-        mandelbrot_tip:  { label: "Tip",      first: 0, last: 56 },
+        mandelbrot_tip: { label: "Tip", first: 0, last: 56 },
     };
 
-    // Variants we discussed (folder names in GCS)
-    // NOTE: these must match your bucket folder names exactly.
+    // Fixed order for cycling (don’t rely on object order)
+    const SET_ORDER = ["seahorse_valley", "elephant_valley", "mandelbrot_tip"];
+
+    // Variants (folder names in GCS)
     const VARIANTS = [
-        { key: "l_1280x720",   w: 1280, h: 720,  o: "landscape" },
-        { key: "l_1920x1080",  w: 1920, h: 1080, o: "landscape" },
-        { key: "l_2560x1440",  w: 2560, h: 1440, o: "landscape" },
-        { key: "p_720x1280",   w: 720,  h: 1280, o: "portrait"  },
-        { key: "p_1080x1920",  w: 1080, h: 1920, o: "portrait"  },
+        { key: "l_1280x720", w: 1280, h: 720, o: "landscape" },
+        { key: "l_1920x1080", w: 1920, h: 1080, o: "landscape" },
+        { key: "l_2560x1440", w: 2560, h: 1440, o: "landscape" },
+        { key: "p_720x1280", w: 720, h: 1280, o: "portrait" },
+        { key: "p_1080x1920", w: 1080, h: 1920, o: "portrait" },
     ];
 
     const DEFAULT_SET = "seahorse_valley";
 
     // 1x1 transparent pixel avoids broken “image icon”
-    const BLANK_SRC = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
+    const BLANK_SRC =
+        "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
 
     // -------------------------
     // DOM
@@ -66,7 +72,7 @@
     const infoClose = document.getElementById("info-close");
 
     const menu = document.getElementById("location-menu");
-    const menuItems = Array.from(menu.querySelectorAll(".loc-item"));
+    const menuItems = menu ? Array.from(menu.querySelectorAll(".loc-item")) : [];
 
     imgCurr.src = BLANK_SRC;
     imgNext.src = BLANK_SRC;
@@ -74,8 +80,14 @@
     // -------------------------
     // Helpers
     // -------------------------
-    function mod(n, m) { return ((n % m) + m) % m; }
-    function range(a, b) { const out = []; for (let i = a; i <= b; i++) out.push(i); return out; }
+    function mod(n, m) {
+        return ((n % m) + m) % m;
+    }
+    function range(a, b) {
+        const out = [];
+        for (let i = a; i <= b; i++) out.push(i);
+        return out;
+    }
 
     function frameName(i) {
         return `${FILE_PREFIX}${String(i).padStart(FILE_DIGITS, "0")}${FILE_EXT}`;
@@ -88,23 +100,20 @@
     function getNetworkHint() {
         const c = navigator.connection;
         if (!c) return { slow: false, saveData: false };
-        const slow = (c.effectiveType === "slow-2g" || c.effectiveType === "2g");
+        const slow = c.effectiveType === "slow-2g" || c.effectiveType === "2g";
         return { slow, saveData: !!c.saveData };
     }
 
     // Stage sizing based on chosen variant aspect.
-    // (We fit within 95% of viewport, like your old CSS.)
     function applyStageLayout(variant) {
         const vw = window.innerWidth;
         const vh = window.innerHeight;
 
-        // Fit to viewport with margin; preserve aspect
         const maxW = vw * 0.95;
         const maxH = vh * 0.95;
 
         const aspect = variant.w / variant.h;
 
-        // Fit by width then clamp by height
         let w = maxW;
         let h = w / aspect;
         if (h > maxH) {
@@ -122,14 +131,11 @@
     // - if saveData/slow network => force lowest for that orientation
     function chooseVariantKey() {
         const o = orientationFromViewport();
-        const candidates = VARIANTS.filter(v => v.o === o).sort((a, b) => a.w - b.w);
+        const candidates = VARIANTS.filter((v) => v.o === o).sort((a, b) => a.w - b.w);
 
         const { slow, saveData } = getNetworkHint();
         if (saveData || slow) return candidates[0].key;
 
-        // Estimate stage CSS width for this orientation using candidate aspect:
-        // We'll use the "middle" candidate aspect (all are same aspect within orientation),
-        // but take from first candidate.
         const aspect = candidates[0].w / candidates[0].h;
         const vw = window.innerWidth;
         const vh = window.innerHeight;
@@ -144,10 +150,9 @@
             stageW = stageH * aspect;
         }
 
-        const dpr = Math.min(window.devicePixelRatio || 1, 3); // cap sanity
+        const dpr = Math.min(window.devicePixelRatio || 1, 3);
         const targetW = stageW * dpr;
 
-        // Pick the smallest variant with width >= targetW, else the largest.
         for (const v of candidates) {
             if (v.w >= targetW) return v.key;
         }
@@ -175,15 +180,46 @@
         lastWarmBase: null,
         swapToken: 0,
 
-        cache: new Map(),  // url -> Promise(url)
-        ready: new Set(),  // url decoded
+        cache: new Map(), // url -> Promise(url)
+        ready: new Set(), // url decoded
     };
+
+    // -------------------------
+    // Set switching helpers (NEW)
+    // -------------------------
+    function setIndex(name) {
+        const i = SET_ORDER.indexOf(name);
+        return i >= 0 ? i : 0;
+    }
+
+    function setMenuActive(setName) {
+        if (!menuItems.length) return;
+        menuItems.forEach((i) =>
+            i.classList.toggle("active", i.getAttribute("data-set") === setName)
+        );
+    }
+
+    function goToSetIndex(i) {
+        const n = SET_ORDER.length;
+        const idx = mod(i, n);
+        const nextSet = SET_ORDER[idx];
+
+        setMenuActive(nextSet);
+        configureSet(nextSet, { preservePos: false });
+    }
+
+    function goNextSet() {
+        goToSetIndex(setIndex(state.setName) + 1);
+    }
+
+    function goPrevSet() {
+        goToSetIndex(setIndex(state.setName) - 1);
+    }
 
     // -------------------------
     // Preload / Cache
     // -------------------------
     function pruneCache(protectSet) {
-        // Map keeps insertion order. Remove oldest first, but keep protected.
         for (const url of state.cache.keys()) {
             if (state.cache.size <= MAX_CACHE_ENTRIES) break;
             if (protectSet && protectSet.has(url)) continue;
@@ -199,7 +235,11 @@
             const im = new Image();
             im.decoding = "async";
             im.onload = async () => {
-                if (im.decode) { try { await im.decode(); } catch (_) {} }
+                if (im.decode) {
+                    try {
+                        await im.decode();
+                    } catch (_) {}
+                }
                 state.ready.add(url);
                 resolve(url);
             };
@@ -212,7 +252,9 @@
     }
 
     function urlForFrameIndex(frameIndexNumber) {
-        return `${tileBase(state.setName, state.variantKey)}/${frameName(frameIndexNumber)}`;
+        return `${tileBase(state.setName, state.variantKey)}/${frameName(
+            frameIndexNumber
+        )}`;
     }
 
     function urlForPlayPos(playPosInt) {
@@ -239,7 +281,10 @@
     }
 
     function isReadyForBase(baseInt) {
-        return state.ready.has(urlForPlayPos(baseInt)) && state.ready.has(urlForPlayPos(baseInt + 1));
+        return (
+            state.ready.has(urlForPlayPos(baseInt)) &&
+            state.ready.has(urlForPlayPos(baseInt + 1))
+        );
     }
 
     async function setSourcesForBase(baseInt) {
@@ -248,7 +293,6 @@
         const currUrl = urlForPlayPos(baseInt);
         const nextUrl = urlForPlayPos(baseInt + 1);
 
-        // Ensure these start loading immediately
         const p1 = preload(currUrl);
         const p2 = preload(nextUrl);
 
@@ -273,26 +317,22 @@
         const len = state.playFrames.length;
         if (!len || !state.variant) return;
 
-        // wrap
         while (state.virtualPos < 0) state.virtualPos += len;
         while (state.virtualPos >= len) state.virtualPos -= len;
 
         let base = Math.floor(state.virtualPos);
         let f = state.virtualPos - base;
 
-        // infer direction (with wrap)
         let delta = state.virtualPos - state.lastVirtualPos;
         if (delta > len / 2) delta -= len;
         if (delta < -len / 2) delta += len;
 
-        // Don't outrun the network: clamp to edge of lastBase if new base isn't ready.
         if (state.lastBase !== null && base !== state.lastBase && !isReadyForBase(base)) {
             const edgeForward = 0.98;
             const edgeBackward = 0.02;
 
             state.virtualPos = state.lastBase + (delta >= 0 ? edgeForward : edgeBackward);
 
-            // re-wrap & recompute
             while (state.virtualPos < 0) state.virtualPos += len;
             while (state.virtualPos >= len) state.virtualPos -= len;
 
@@ -300,7 +340,6 @@
             f = state.virtualPos - base;
         }
 
-        // Commit base change
         if (base !== state.lastBase) {
             state.lastBase = base;
             setSourcesForBase(base);
@@ -311,32 +350,32 @@
             }
         }
 
-        // Stage layout (cheap and keeps correct aspect if resize happens mid-zoom)
         applyStageLayout(state.variant);
 
-        // scale blend
         const sCurr = Math.pow(RATIO_PER_STEP, f);
         const sNext = Math.pow(RATIO_PER_STEP, f - 1);
 
         imgCurr.style.transform = `scale(${sCurr})`;
         imgNext.style.transform = `scale(${sNext})`;
 
-        // energy-preserving crossfade
         const opacityCurr = Math.cos(f * Math.PI * 0.5);
         const opacityNext = Math.sin(f * Math.PI * 0.5);
 
         imgCurr.style.opacity = opacityCurr.toFixed(4);
         imgNext.style.opacity = opacityNext.toFixed(4);
 
-        // HUD
         const cfg = SETS[state.setName];
         const currIdx = state.playFrames[mod(base, len)];
         const nextIdx = state.playFrames[mod(base + 1, len)];
         const depthLog2 = (currIdx + f) / STEPS_PER_OCTAVE;
 
-        const buffering = (!isReadyForBase(base) ? " • BUFFERING…" : "");
-        hudText.textContent =
-            `${cfg.label} • ${state.variantKey} • Depth: 2^${depthLog2.toFixed(3)} • ${currIdx} → ${nextIdx}${buffering}`;
+        const buffering = !isReadyForBase(base) ? " • BUFFERING…" : "";
+        const swipeHint =
+            orientationFromViewport() === "portrait" ? " • Swipe ←/→" : "";
+
+        hudText.textContent = `${cfg.label} • ${state.variantKey} • Depth: 2^${depthLog2.toFixed(
+            3
+        )} • ${currIdx} → ${nextIdx}${buffering}${swipeHint}`;
 
         state.lastVirtualPos = state.virtualPos;
     }
@@ -351,7 +390,7 @@
 
     function applyVariant(variantKey, { preservePos = true } = {}) {
         state.variantKey = variantKey;
-        state.variant = VARIANTS.find(v => v.key === variantKey) || null;
+        state.variant = VARIANTS.find((v) => v.key === variantKey) || null;
 
         resetCaches();
 
@@ -369,7 +408,6 @@
 
         if (state.variant) applyStageLayout(state.variant);
 
-        // Kickstart loads around the start/base
         const base = Math.floor(state.virtualPos);
         setSourcesForBase(base).finally(() => updateView());
     }
@@ -384,7 +422,6 @@
             state.virtualPos = 0.0;
             state.lastVirtualPos = 0.0;
         } else {
-            // ensure still in bounds after potential frame count differences
             const len = state.playFrames.length;
             while (state.virtualPos < 0) state.virtualPos += len;
             while (state.virtualPos >= len) state.virtualPos -= len;
@@ -406,7 +443,6 @@
 
             const desired = chooseVariantKey();
             if (desired !== state.variantKey) {
-                // switch variant but keep the current zoom position
                 applyVariant(desired, { preservePos: true });
             } else if (state.variant) {
                 applyStageLayout(state.variant);
@@ -420,18 +456,14 @@
     window.addEventListener("orientationchange", onResize, { passive: true });
 
     // -------------------------
-    // Menu
+    // Menu (click -> switch set)
     // -------------------------
-    menuItems.forEach(item => {
+    menuItems.forEach((item) => {
         item.addEventListener("click", () => {
             const setName = item.getAttribute("data-set");
-            if (!SETS[setName]) return;
-
-            menuItems.forEach(i => i.classList.remove("active"));
-            item.classList.add("active");
-
-            // reset to start when changing set (best UX)
-            configureSet(setName, { preservePos: false });
+            const idx = SET_ORDER.indexOf(setName);
+            if (idx < 0) return;
+            goToSetIndex(idx);
         });
     });
 
@@ -453,7 +485,10 @@
 
     infoToggle.addEventListener("click", toggleInfo);
     infoToggle.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleInfo(); }
+        if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            toggleInfo();
+        }
     });
     infoBackdrop.addEventListener("click", closeInfo);
     infoClose.addEventListener("click", closeInfo);
@@ -464,34 +499,62 @@
     });
 
     // -------------------------
-    // Inputs (zoom)
+    // Inputs
     // -------------------------
+
+    // NEW: ArrowLeft/ArrowRight switches sets (desktop / keyboard)
+    window.addEventListener("keydown", (e) => {
+        if (infoPanel.classList.contains("open")) return;
+
+        const t = e.target;
+        const typing =
+            t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
+        if (typing) return;
+
+        if (e.code === "ArrowLeft") {
+            e.preventDefault();
+            goPrevSet();
+        } else if (e.code === "ArrowRight") {
+            e.preventDefault();
+            goNextSet();
+        }
+    });
+
+    // Wheel zoom (desktop)
     let wheelDelta = 0;
     let wheelRaf = false;
 
-    window.addEventListener("wheel", (e) => {
-        if (infoPanel.classList.contains("open")) return;
+    window.addEventListener(
+        "wheel",
+        (e) => {
+            if (infoPanel.classList.contains("open")) return;
 
-        e.preventDefault();
-        wheelDelta += e.deltaY;
+            e.preventDefault();
+            wheelDelta += e.deltaY;
 
-        if (!wheelRaf) {
-            wheelRaf = true;
-            requestAnimationFrame(() => {
-                wheelRaf = false;
-                const sensitivity = 0.0015;
-                state.virtualPos += wheelDelta * sensitivity;
-                wheelDelta = 0;
-                updateView();
-            });
-        }
-    }, { passive: false });
+            if (!wheelRaf) {
+                wheelRaf = true;
+                requestAnimationFrame(() => {
+                    wheelRaf = false;
+                    const sensitivity = 0.0015;
+                    state.virtualPos += wheelDelta * sensitivity;
+                    wheelDelta = 0;
+                    updateView();
+                });
+            }
+        },
+        { passive: false }
+    );
 
+    // Up/Down hold zoom
     let keyDir = 0;
     let keyRaf = null;
 
     function keyLoop() {
-        if (keyDir === 0) { keyRaf = null; return; }
+        if (keyDir === 0) {
+            keyRaf = null;
+            return;
+        }
         const speed = 0.02;
         state.virtualPos += keyDir * speed;
         updateView();
@@ -501,8 +564,13 @@
     window.addEventListener("keydown", (e) => {
         if (infoPanel.classList.contains("open")) return;
 
-        if (e.code === "ArrowUp") { keyDir = +1; if (!keyRaf) keyLoop(); }
-        else if (e.code === "ArrowDown") { keyDir = -1; if (!keyRaf) keyLoop(); }
+        if (e.code === "ArrowUp") {
+            keyDir = +1;
+            if (!keyRaf) keyLoop();
+        } else if (e.code === "ArrowDown") {
+            keyDir = -1;
+            if (!keyRaf) keyLoop();
+        }
     });
 
     window.addEventListener("keyup", (e) => {
@@ -511,24 +579,42 @@
     });
 
     function bindHold(button, dir) {
+        if (!button) return;
+
         let pressed = false;
-        const start = () => { pressed = true; keyDir = dir; if (!keyRaf) keyLoop(); };
-        const stop = () => { pressed = false; if (keyDir === dir) keyDir = 0; };
+        const start = () => {
+            pressed = true;
+            keyDir = dir;
+            if (!keyRaf) keyLoop();
+        };
+        const stop = () => {
+            pressed = false;
+            if (keyDir === dir) keyDir = 0;
+        };
 
         button.addEventListener("mousedown", start);
         window.addEventListener("mouseup", stop);
 
-        button.addEventListener("touchstart", (e) => { e.preventDefault(); start(); }, { passive: false });
+        button.addEventListener(
+            "touchstart",
+            (e) => {
+                e.preventDefault();
+                start();
+            },
+            { passive: false }
+        );
         window.addEventListener("touchend", stop, { passive: true });
         window.addEventListener("touchcancel", stop, { passive: true });
 
-        button.addEventListener("mouseleave", () => { if (pressed) stop(); });
+        button.addEventListener("mouseleave", () => {
+            if (pressed) stop();
+        });
     }
 
     bindHold(btnIn, +1);
     bindHold(btnOut, -1);
 
-    // Pinch zoom
+    // Pinch zoom (mobile)
     let pinchStartDist = null;
     function dist(t1, t2) {
         const dx = t1.clientX - t2.clientX;
@@ -536,32 +622,116 @@
         return Math.hypot(dx, dy);
     }
 
-    window.addEventListener("touchstart", (e) => {
-        if (infoPanel.classList.contains("open")) return;
-        if (e.touches.length === 2) pinchStartDist = dist(e.touches[0], e.touches[1]);
+    window.addEventListener(
+        "touchstart",
+        (e) => {
+            if (infoPanel.classList.contains("open")) return;
+            if (e.touches.length === 2) pinchStartDist = dist(e.touches[0], e.touches[1]);
+        },
+        { passive: true }
+    );
+
+    window.addEventListener(
+        "touchmove",
+        (e) => {
+            if (infoPanel.classList.contains("open")) return;
+            if (e.touches.length === 2 && pinchStartDist) {
+                const d = dist(e.touches[0], e.touches[1]);
+                const ratio = d / pinchStartDist;
+                const dz = Math.log2(ratio);
+
+                // pinch out (ratio > 1, dz > 0) => zoom in
+                state.virtualPos += dz;
+
+                pinchStartDist = d;
+                updateView();
+            }
+        },
+        { passive: true }
+    );
+
+    window.addEventListener("touchend", () => {
+        pinchStartDist = null;
+    }, { passive: true });
+    window.addEventListener("touchcancel", () => {
+        pinchStartDist = null;
     }, { passive: true });
 
-    window.addEventListener("touchmove", (e) => {
-        if (infoPanel.classList.contains("open")) return;
-        if (e.touches.length === 2 && pinchStartDist) {
-            const d = dist(e.touches[0], e.touches[1]);
-            const ratio = d / pinchStartDist;
-            const dz = Math.log2(ratio);
+    // NEW: Swipe left/right to switch sets (portrait only, single finger)
+    let swipeStartX = null;
+    let swipeStartY = null;
+    let swipeStartT = 0;
 
-            // pinch out (ratio > 1, dz > 0) => zoom in
-            state.virtualPos += dz;
+    stage.addEventListener(
+        "touchstart",
+        (e) => {
+            if (infoPanel.classList.contains("open")) return;
+            if (orientationFromViewport() !== "portrait") return;
 
-            pinchStartDist = d;
-            updateView();
-        }
-    }, { passive: true });
+            // ignore multi-touch (pinch)
+            if (e.touches.length !== 1) {
+                swipeStartX = swipeStartY = null;
+                return;
+            }
 
-    window.addEventListener("touchend", () => { pinchStartDist = null; }, { passive: true });
-    window.addEventListener("touchcancel", () => { pinchStartDist = null; }, { passive: true });
+            swipeStartX = e.touches[0].clientX;
+            swipeStartY = e.touches[0].clientY;
+            swipeStartT = performance.now();
+        },
+        { passive: true }
+    );
+
+    stage.addEventListener(
+        "touchend",
+        (e) => {
+            if (swipeStartX === null) return;
+            if (infoPanel.classList.contains("open")) {
+                swipeStartX = swipeStartY = null;
+                return;
+            }
+            if (orientationFromViewport() !== "portrait") {
+                swipeStartX = swipeStartY = null;
+                return;
+            }
+
+            const touch = e.changedTouches && e.changedTouches[0];
+            if (!touch) {
+                swipeStartX = swipeStartY = null;
+                return;
+            }
+
+            const dt = performance.now() - swipeStartT;
+            const dx = touch.clientX - swipeStartX;
+            const dy = touch.clientY - swipeStartY;
+
+            swipeStartX = swipeStartY = null;
+
+            const MIN_DX = 60;
+            const MAX_DY = 80;
+            const MAX_DT = 600;
+
+            if (Math.abs(dx) < MIN_DX) return;
+            if (Math.abs(dy) > MAX_DY) return;
+            if (dt > MAX_DT) return;
+
+            // swipe left => next, swipe right => previous
+            if (dx < 0) goNextSet();
+            else goPrevSet();
+        },
+        { passive: true }
+    );
+
+    stage.addEventListener(
+        "touchcancel",
+        () => {
+            swipeStartX = swipeStartY = null;
+        },
+        { passive: true }
+    );
 
     // -------------------------
     // INIT
     // -------------------------
-    menuItems.forEach(i => i.classList.toggle("active", i.getAttribute("data-set") === DEFAULT_SET));
+    setMenuActive(DEFAULT_SET);
     configureSet(DEFAULT_SET, { preservePos: false });
 })();
