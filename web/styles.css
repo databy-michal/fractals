@@ -41,6 +41,58 @@ body{
     background:#000; /* prevents “transparent” flash */
 }
 
+/* =========================
+   Reticle overlay (center marker)
+   ========================= */
+#reticle{
+    position:absolute;
+    inset:0;
+    display:grid;
+    place-items:center;
+    pointer-events:none;
+    opacity:0;
+    transform:scale(0.985);
+    transition: opacity 280ms ease, transform 280ms ease;
+    z-index:5; /* above images */
+}
+#reticle.visible{
+    opacity:1;
+    transform:scale(1);
+}
+#reticle .reticle-ring{
+    width:56px;
+    height:56px;
+    border-radius:999px;
+    border:1px solid rgba(255,255,255,0.55);
+    box-shadow:0 0 0 1px rgba(0,0,0,0.35);
+}
+#reticle .reticle-dot{
+    position:absolute;
+    width:6px;
+    height:6px;
+    border-radius:999px;
+    background:rgba(255,255,255,0.75);
+    box-shadow:0 0 0 2px rgba(0,0,0,0.35);
+}
+#reticle .reticle-line{
+    position:absolute;
+    background:rgba(255,255,255,0.65);
+    box-shadow:0 0 0 1px rgba(0,0,0,0.25);
+}
+#reticle .reticle-h{
+    height:1px;
+    width:min(44%, 260px);
+}
+#reticle .reticle-v{
+    width:1px;
+    height:min(44%, 260px);
+}
+@media (max-width:420px){
+    #reticle .reticle-ring{ width:46px; height:46px; }
+    #reticle .reticle-h{ width:min(52%, 220px); }
+    #reticle .reticle-v{ height:min(52%, 220px); }
+}
+
 /* HUD */
 #hud{
     position:fixed;
@@ -57,7 +109,6 @@ body{
     font-size:14px;
     z-index:20;
 }
-
 #hud .pill{
     background:var(--hud-bg);
     padding:10px 14px;
@@ -81,7 +132,6 @@ body{
     z-index:30;
     pointer-events:auto;
 }
-
 .btn{
     width:52px;
     height:52px;
@@ -98,7 +148,6 @@ body{
 }
 .btn:active{ transform:scale(0.98); }
 .btn:hover{ background:var(--btn-bg-hover); }
-
 @media (min-width:900px){
     #controls{ opacity:0.75; }
 }
@@ -115,7 +164,6 @@ body{
     align-items:center;
     justify-content:center;
 }
-
 #location-menu{
     pointer-events:auto;
     display:inline-flex;
@@ -136,7 +184,6 @@ body{
     font-size:12px;
     user-select:none;
 }
-
 .loc-item{
     border:1px solid transparent;
     padding:8px 10px;

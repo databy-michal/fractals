@@ -32,8 +32,8 @@ The generator uses Rayon for data-parallelism, utilizing every core on your CPU.
 ## Viewing the Fractal
 
 1. Start a local server from the root directory:
-   cd ..
-   python3 -m http.server 8080
+   cd fractals/web
+   npx http-server -p 8080
 
 2. Open your browser:
    Navigate to http://localhost:8080

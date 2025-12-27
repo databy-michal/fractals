@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>Deep Dive Mandelbrot</title>
+    <title>PF 2026</title>
 
     <!-- Helps reduce TLS/connection setup latency to GCS -->
     <link rel="preconnect" href="https://storage.googleapis.com" crossorigin>
@@ -24,11 +24,18 @@
     <meta name="apple-mobile-web-app-title" content="PF2026">
 </head>
 
-
 <body>
 <div id="stage" aria-label="Fractal stage (fixed center)">
     <img id="img-next" class="layer" alt="" decoding="async" fetchpriority="low" />
     <img id="img-curr" class="layer" alt="" decoding="async" fetchpriority="high" />
+
+    <!-- Reticle shown only on fresh load / after set switch -->
+    <div id="reticle" aria-hidden="true">
+        <div class="reticle-ring"></div>
+        <div class="reticle-dot"></div>
+        <div class="reticle-line reticle-h"></div>
+        <div class="reticle-line reticle-v"></div>
+    </div>
 </div>
 
 <div id="topbar" aria-label="Location menu">
@@ -60,6 +67,7 @@
             <ul>
                 <li><code>Wheel</code> / <code>Pinch</code> — continuous zoom</li>
                 <li><code>↑</code> / <code>↓</code> — hold to zoom in / out</li>
+                <li><code>←</code> / <code>→</code> — switch viewpoint</li>
                 <li><code>I</code> — toggle this panel</li>
                 <li><code>Esc</code> — close this panel</li>
             </ul>
