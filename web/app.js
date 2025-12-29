@@ -502,6 +502,19 @@
         else openInfo();
     }
 
+    // Auto-open info once per tab session (initial load only)
+    function autoOpenInfoOnce() {
+        try {
+            const key = "pf2026_info_opened_once";
+            if (sessionStorage.getItem(key) === "1") return;
+            sessionStorage.setItem(key, "1");
+            openInfo();
+        } catch (_) {
+            // If storage is blocked, just open once for this load
+            openInfo();
+        }
+    }
+
     infoToggle.addEventListener("click", toggleInfo);
     infoToggle.addEventListener("keydown", (e) => {
         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleInfo(); }
@@ -706,4 +719,8 @@
     // -------------------------
     setMenuActive(DEFAULT_SET);
     configureSet(DEFAULT_SET, { preservePos: false });
+
+// Open info panel once on initial load (not on set switches)
+    autoOpenInfoOnce();
 })();
+
