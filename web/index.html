@@ -14,8 +14,28 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:wght@600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 
+    <!-- KaTeX (math rendering) -->
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="dns-prefetch" href="//cdn.jsdelivr.net">
+    <link rel="stylesheet"
+          href="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/katex.min.css"
+          integrity="sha384-Pu5+C18nP5dwykLJOhd2U4Xen7rjScHN/qusop27hdd2drI+lL5KvX7YntvT8yew"
+          crossorigin="anonymous">
+
     <link rel="stylesheet" href="styles.css" />
+
     <script defer src="app.js"></script>
+
+    <script defer
+            src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/katex.min.js"
+            integrity="sha384-2B8pfmZZ6JlVoScJm/5hQfNS2TI/6hPqDZInzzPc8oHpN5SgeNOf4LzREO6p5YtZ"
+            crossorigin="anonymous"></script>
+
+    <script defer
+            src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/contrib/auto-render.min.js"
+            integrity="sha384-hCXGrW6PitJEwbkoStFjeJxv+fSOOQKOPbJxSfM6G5sWZjAyWhXiTIIAmQqnlLlh"
+            crossorigin="anonymous"
+            onload="renderMathInElement(document.getElementById('info-content'),{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\(',right:'\\)',display:false},{left:'\\[',right:'\\]',display:true}],throwOnError:false});"></script>
 
     <!-- Favicons -->
     <link rel="icon" href="/favicon.ico" type="image/x-icon" sizes="any">
@@ -82,7 +102,10 @@
             <p>
                 Mandelbrotovu množinu definuje posloupnost určená rekurzivním naplněním vzorce:
             </p>
-            <p>vzorec : )</p>
+            <p>
+                $$z_{0}=0,\qquad z_{n+1}=z_{n}^{2}+c$$
+            </p>
+            
             <p>Ve zkratce to znamená to, že pro každé jedno komplexní číslo můžeme provést tuto řadu kalkulací:</p>
             <p>Začneme na nule, umocníme ji, a sečteme s tím daným číslem. Máme za sebou první krok, vezmeme tento výsledek jako základ do druhého kroku, umocníme jej místo té nuly. Tento výsledek dalšího mocnění znovu sečteme s naším původním číslem a máme nový základ pro další krok v řadě.</p>
             <p>A znovu mocníme, a znovu přičítáme a tak znovu a znovu, třeba do nekonečna.</p>
