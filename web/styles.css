@@ -109,72 +109,31 @@ body{
     font-size:14px;
     z-index:20;
 }
+/* HUD progress bar (subtle, bar only) */
 #hud .pill{
-    background:var(--hud-bg);
-    padding:10px 14px;
-    border-radius:999px;
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
-    display:inline-flex;
-    gap:10px;
-    align-items:center;
-}
-
-/* HUD progress bar */
-.hud-label{
-    opacity:0.92;
-    white-space:nowrap;
+    padding:10px 12px; /* slightly tighter now */
 }
 
 .hud-progress{
-    width: min(260px, 44vw);
-    height: 8px;
+    width: min(260px, 52vw);
+    height: 6px;
     border-radius: 999px;
     overflow: hidden;
 
-    background: rgba(255,255,255,0.10);
-    border: 1px solid rgba(255,255,255,0.14);
-
-    transform: translateZ(0); /* keeps it crisp */
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.12);
 }
 
 .hud-progress-fill{
     height: 100%;
     width: 0%;
     border-radius: 999px;
-
-    background: rgba(255,255,255,0.70);
-    box-shadow: 0 0 0 1px rgba(0,0,0,0.20) inset;
-
+    background: rgba(255,255,255,0.45);
     transition: width 120ms linear;
-}
-
-/* Optional: show subtle activity when buffering */
-.hud-progress.buffering .hud-progress-fill{
-    background: linear-gradient(
-            90deg,
-            rgba(255,255,255,0.35),
-            rgba(255,255,255,0.80),
-            rgba(255,255,255,0.35)
-    );
-    background-size: 200% 100%;
-    animation: hud-sheen 800ms linear infinite;
-}
-
-@keyframes hud-sheen{
-    from { background-position: 200% 0; }
-    to   { background-position: 0% 0; }
-}
-
-.hud-pct{
-    opacity:0.75;
-    font-size:12px;
-    letter-spacing:1.2px;
 }
 
 @media (prefers-reduced-motion: reduce){
     .hud-progress-fill{ transition:none; }
-    .hud-progress.buffering .hud-progress-fill{ animation:none; }
 }
 
 

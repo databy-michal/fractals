@@ -64,10 +64,9 @@
     const stage = document.getElementById("stage");
     const imgCurr = document.getElementById("img-curr");
     const imgNext = document.getElementById("img-next");
-    const hudText = document.getElementById("hud-text");
-
     const hudProgress = document.getElementById("hud-progress");
     const hudFill = hudProgress ? hudProgress.querySelector(".hud-progress-fill") : null;
+
     const hudPct = document.getElementById("hud-pct");
 
     const btnIn = document.getElementById("btn-in");
@@ -339,6 +338,7 @@
         if (delta > len / 2) delta -= len;
         if (delta < -len / 2) delta += len;
 
+        // Don’t outrun network: clamp if target base isn't ready yet
         if (state.lastBase !== null && base !== state.lastBase && !isReadyForBase(base)) {
             const edgeForward = 0.98;
             const edgeBackward = 0.02;
@@ -376,26 +376,25 @@
         imgCurr.style.opacity = opacityCurr.toFixed(4);
         imgNext.style.opacity = opacityNext.toFixed(4);
 
-        const cfg = SETS[state.setName];
-
-// progress 0..1 across frames (base+f is fractional position)
-        const pos = base + f;
+        // -------------------------
+        // HUD: subtle progress bar only
+        // -------------------------
+        const pos = base + f; // fractional position through frames
         const progress = (len <= 1) ? 1 : (pos / (len - 1));
         const clamped = Math.max(0, Math.min(1, progress));
         const pct = Math.round(clamped * 100);
 
-        if (hudText) hudText.textContent = cfg.label;
         if (hudFill) hudFill.style.width = `${pct}%`;
-        if (hudPct) hudPct.textContent = `${pct}%`;
+        if (hudProgress) hudProgress.setAttribute("aria-valuenow", String(pct));
 
-        const buffering = !isReadyForBase(base);
+        // Optional: keep a subtle buffering state (only if you kept the buffering CSS)
         if (hudProgress) {
-            hudProgress.setAttribute("aria-valuenow", String(pct));
-            hudProgress.classList.toggle("buffering", buffering);
+            hudProgress.classList.toggle("buffering", !isReadyForBase(base));
         }
 
         state.lastVirtualPos = state.virtualPos;
     }
+
 
     // -------------------------
     // Configure set + variant
