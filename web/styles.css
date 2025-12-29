@@ -370,3 +370,191 @@ body{
     border-radius:10px;
     color:rgba(255,255,255,0.78);
 }
+
+/* =========================
+   BLOG / REDDIT-LIKE TYPOGRAPHY FOR INFO PANEL
+   Paste at end of styles.css
+   ========================= */
+
+:root{
+    --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;
+    --font-serif: "IBM Plex Serif", ui-serif, Georgia, "Times New Roman", Times, serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+
+    --ink: rgba(255,255,255,0.92);
+    --ink-muted: rgba(255,255,255,0.72);
+    --ink-faint: rgba(255,255,255,0.55);
+
+    /* “gravity” gradient: heavier at top */
+    --card-top: rgba(18, 18, 26, 0.92);
+    --card-mid: rgba(12, 12, 18, 0.84);
+    --card-bot: rgba(10, 10, 16, 0.78);
+}
+
+/* Card feels more editorial / “paper-like”, with top-to-bottom weight */
+#info-card{
+    background: linear-gradient(180deg, var(--card-top) 0%, var(--card-mid) 46%, var(--card-bot) 100%);
+    border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 20px;
+    box-shadow:
+            0 18px 60px rgba(0,0,0,0.55),
+            0 0 0 1px rgba(0,0,0,0.25) inset;
+}
+
+/* Optional subtle grain (very light, still subtle) */
+#info-card::before{
+    content:"";
+    position:absolute;
+    inset:0;
+    pointer-events:none;
+    opacity:0.06;
+    background:
+            repeating-linear-gradient(
+                    0deg,
+                    rgba(255,255,255,0.25) 0px,
+                    rgba(255,255,255,0.25) 1px,
+                    rgba(255,255,255,0.00) 2px,
+                    rgba(255,255,255,0.00) 5px
+            );
+    mix-blend-mode: overlay;
+}
+
+/* Header: stronger “masthead” */
+#info-header{
+    padding:16px 16px 14px 18px;
+    border-bottom: 1px solid rgba(255,255,255,0.10);
+    background: linear-gradient(180deg, rgba(0,0,0,0.18), rgba(0,0,0,0));
+}
+
+#info-title{
+    font-family: var(--font-sans);
+    font-size: 13px;
+    letter-spacing: 0.2px;
+    text-transform: none;          /* less “HUD”, more “post” */
+    color: var(--ink);
+    opacity: 0.95;
+}
+
+/* Make the dot feel like an “accent” */
+#info-title .dot{
+    background: rgba(255,255,255,0.75);
+    box-shadow: 0 0 0 2px rgba(0,0,0,0.30);
+}
+
+/* Content reading layout */
+#info-content{
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.7;
+    color: var(--ink);
+    padding: 18px 22px 22px 22px;
+}
+
+/* Keep line-length readable like a blog post */
+#info-content > *{
+    max-width: 72ch;
+    width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+}
+
+/* Headline: big, bold, serif = “gravity” */
+#info-content h2{
+    font-family: var(--font-serif);
+    font-weight: 700;
+    font-size: clamp(26px, 3.2vw, 40px);
+    line-height: 1.12;
+    letter-spacing: -0.6px;
+    margin: 4px auto 12px auto;
+    color: rgba(255,255,255,0.96);
+    text-shadow: 0 10px 30px rgba(0,0,0,0.45);
+}
+
+/* Lead / intro line under H2 */
+#info-content h2 + p{
+    font-size: 17px;
+    line-height: 1.65;
+    color: var(--ink-muted);
+    margin-top: -2px;
+    margin-bottom: 14px;
+}
+
+/* Section headings: bold + clear separators */
+#info-content h3{
+    font-family: var(--font-sans);
+    font-weight: 700;
+    letter-spacing: 0.2px;
+    text-transform: none;
+    font-size: 14px;
+
+    margin: 22px auto 10px auto;
+    color: rgba(255,255,255,0.92);
+    position: relative;
+    padding-top: 14px;
+}
+
+/* subtle divider above each h3 to create “rhythm” */
+#info-content h3::before{
+    content:"";
+    position:absolute;
+    left:0;
+    right:0;
+    top:0;
+    height:1px;
+    background: linear-gradient(90deg,
+    rgba(255,255,255,0.00),
+    rgba(255,255,255,0.14),
+    rgba(255,255,255,0.00)
+    );
+}
+
+/* Paragraphs */
+#info-content p{
+    color: rgba(255,255,255,0.84);
+    margin: 0 auto 12px auto;
+}
+
+/* Muted stays muted, but feels intentional */
+#info-content .muted{
+    color: var(--ink-faint);
+}
+
+/* Lists: more “reading” spacing */
+#info-content ul{
+    margin: 10px auto 16px auto;
+    padding-left: 22px;
+}
+#info-content li{
+    margin: 8px 0;
+    color: rgba(255,255,255,0.82);
+}
+
+/* Keycaps / code: more “reddit-y” */
+#info-content code{
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.12);
+    padding: 3px 8px;
+    border-radius: 999px;
+    color: rgba(255,255,255,0.92);
+}
+
+/* Blockquote: more editorial */
+#info-content blockquote{
+    margin: 16px auto;
+    padding: 12px 14px;
+    border-left: 3px solid rgba(255,255,255,0.28);
+    background: rgba(255,255,255,0.06);
+    border-radius: 14px;
+    color: rgba(255,255,255,0.78);
+}
+
+/* Close button a bit cleaner */
+#info-close{
+    background: rgba(255,255,255,0.07);
+    border: 1px solid rgba(255,255,255,0.18);
+}
+#info-close:hover{ background: rgba(255,255,255,0.12); }
+
+
