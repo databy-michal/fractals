@@ -90,9 +90,20 @@
     <div id="btn-out" class="btn" title="Zoom out (ArrowDown)">▼</div>
 </div>
 
-<div id="hud">
+<div id="hud" aria-label="Zoom progress">
     <div class="pill">
-        <span id="hud-text">Loading…</span>
+        <span id="hud-text" class="hud-label">Loading…</span>
+
+        <div id="hud-progress" class="hud-progress"
+             role="progressbar"
+             aria-label="Progress"
+             aria-valuemin="0"
+             aria-valuemax="100"
+             aria-valuenow="0">
+            <div class="hud-progress-fill"></div>
+        </div>
+
+        <span id="hud-pct" class="hud-pct">0%</span>
     </div>
 </div>
 </body>

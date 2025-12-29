@@ -66,6 +66,10 @@
     const imgNext = document.getElementById("img-next");
     const hudText = document.getElementById("hud-text");
 
+    const hudProgress = document.getElementById("hud-progress");
+    const hudFill = hudProgress ? hudProgress.querySelector(".hud-progress-fill") : null;
+    const hudPct = document.getElementById("hud-pct");
+
     const btnIn = document.getElementById("btn-in");
     const btnOut = document.getElementById("btn-out");
 
@@ -373,15 +377,22 @@
         imgNext.style.opacity = opacityNext.toFixed(4);
 
         const cfg = SETS[state.setName];
-        const currIdx = state.playFrames[mod(base, len)];
-        const nextIdx = state.playFrames[mod(base + 1, len)];
-        const depthLog2 = (currIdx + f) / STEPS_PER_OCTAVE;
 
-        const buffering = !isReadyForBase(base) ? " • BUFFERING…" : "";
-        const swipeHint = orientationFromViewport() === "portrait" ? " • Swipe ←/→" : "";
+// progress 0..1 across frames (base+f is fractional position)
+        const pos = base + f;
+        const progress = (len <= 1) ? 1 : (pos / (len - 1));
+        const clamped = Math.max(0, Math.min(1, progress));
+        const pct = Math.round(clamped * 100);
 
-        hudText.textContent =
-            `${cfg.label} • ${state.variantKey} • Depth: 2^${depthLog2.toFixed(3)} • ${currIdx} → ${nextIdx}${buffering}${swipeHint}`;
+        if (hudText) hudText.textContent = cfg.label;
+        if (hudFill) hudFill.style.width = `${pct}%`;
+        if (hudPct) hudPct.textContent = `${pct}%`;
+
+        const buffering = !isReadyForBase(base);
+        if (hudProgress) {
+            hudProgress.setAttribute("aria-valuenow", String(pct));
+            hudProgress.classList.toggle("buffering", buffering);
+        }
 
         state.lastVirtualPos = state.virtualPos;
     }
