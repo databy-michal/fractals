@@ -36,12 +36,12 @@
     // Sets (frame counts can differ per set later)
     const SETS = {
         seahorse_valley: { label: "Seahorse", first: 0, last: 56 },
-        elephant_valley: { label: "Elephant", first: 0, last: 56 },
-        mandelbrot_tip: { label: "Tip", first: 0, last: 56 },
+        tante_renate:    { label: "Tante Renate", first: 0, last: 56 },
+        deep:            { label: "Deep", first: 0, last: 56 },
     };
 
-    // Fixed order for cycling (don’t rely on object order)
-    const SET_ORDER = ["seahorse_valley", "elephant_valley", "mandelbrot_tip"];
+// Fixed order for cycling (don’t rely on object order)
+    const SET_ORDER = ["seahorse_valley", "tante_renate", "deep"];
 
     // Variants (folder names in GCS)
     const VARIANTS = [
