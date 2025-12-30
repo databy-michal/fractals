@@ -151,67 +151,8 @@ body{
 }
 
 /* =========================
-   Buttons (shared)
+   Top menu
    ========================= */
-.btn{
-    width:52px;
-    height:52px;
-    border-radius:14px;
-    border:1px solid var(--btn-border);
-    background:var(--btn-bg);
-    color:rgba(255,255,255,0.9);
-    font-size:18px;
-    display:grid;
-    place-items:center;
-    cursor:pointer;
-    user-select:none;
-    -webkit-tap-highlight-color:transparent;
-}
-.btn:active{ transform:scale(0.98); }
-.btn:hover{ background:var(--btn-bg-hover); }
-
-/* Controls: left-side dock (INFO + zoom in/out) */
-#controls{
-    position:fixed;
-    left:16px;
-    right:auto;
-    top:50%;
-    transform:translateY(-50%);
-
-    display:flex;
-    flex-direction:column;
-    gap:10px;
-
-    padding:10px;
-    border-radius:18px;
-    border:1px solid var(--btn-border);
-    background:rgba(0,0,0,0.28);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-
-    z-index:50;          /* above menu */
-    pointer-events:auto;
-}
-
-/* INFO button lives inside #controls now; keep it icon-like */
-#info-toggle.btn-info{
-    font-family: var(--font-mono);
-    letter-spacing: 0;
-    text-transform: none;
-    font-size: 18px;
-    line-height: 1;
-}
-
-@media (max-width: 420px){
-    #controls{ left:12px; padding:8px; border-radius:16px; gap:8px; }
-    .btn{ width:48px; height:48px; border-radius:13px; }
-}
-
-@media (min-width:900px){
-    #controls{ opacity:0.85; }
-}
-
-/* Top menu */
 #topbar{
     position:fixed;
     top:16px;
@@ -258,6 +199,99 @@ body{
     background:rgba(255,255,255,0.14);
     border-color:rgba(255,255,255,0.18);
     color:rgba(255,255,255,0.92);
+}
+
+/* =========================
+   LEFT ACTION MENU ( +  −  i ) — same “pill language” as top menu
+   ========================= */
+#actionbar{
+    position:fixed;
+    left:16px;
+    top:50%;
+    transform:translateY(-50%);
+    z-index:50;
+    pointer-events:none; /* only the pill is clickable */
+}
+
+#action-menu{
+    pointer-events:auto;
+
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+
+    padding:8px;
+    border-radius:999px;
+    border:1px solid var(--btn-border);
+    background:rgba(0,0,0,0.35);
+    color:rgba(255,255,255,0.85);
+
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+
+    font-family: var(--font-mono);
+    user-select:none;
+}
+
+.action-item{
+    appearance:none;
+    -webkit-appearance:none;
+    border:1px solid transparent;
+    background:transparent;
+
+    width:44px;
+    height:44px;
+    border-radius:999px;
+
+    display:grid;
+    place-items:center;
+
+    cursor:pointer;
+    color:rgba(255,255,255,0.88);
+
+    transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
+    -webkit-tap-highlight-color:transparent;
+}
+
+/* Make + / − feel like “controls” */
+#btn-in, #btn-out{
+    font-size:22px;
+    line-height:1;
+}
+
+/* i as a clean glyph, not a weird bubble */
+#btn-info{
+    font-size:18px;
+    line-height:1;
+    font-style: italic;
+    letter-spacing: -0.2px;
+}
+
+.action-item:hover{
+    background:rgba(255,255,255,0.10);
+}
+.action-item:active{
+    transform:scale(0.98);
+}
+.action-item:focus-visible{
+    outline:none;
+    border-color:rgba(255,255,255,0.22);
+    background:rgba(255,255,255,0.10);
+}
+
+/* Make sure it behaves nicely on small screens / portrait */
+@media (max-width:420px){
+    #actionbar{ left:12px; }
+    #action-menu{ padding:7px; gap:6px; }
+    .action-item{ width:42px; height:42px; }
+}
+@media (orientation: portrait){
+    /* lift slightly so it doesn't fight thumb gestures near bottom + HUD */
+    #actionbar{
+        top:auto;
+        transform:none;
+        bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+    }
 }
 
 /* =========================
@@ -323,7 +357,7 @@ body{
     mix-blend-mode: overlay;
 }
 
-/* Header: stronger “masthead” */
+/* Header */
 #info-header{
     display:flex;
     align-items:center;
@@ -347,8 +381,6 @@ body{
     align-items:center;
     gap:10px;
 }
-
-/* Make the dot feel like an “accent” */
 #info-title .dot{
     width:8px;
     height:8px;
@@ -377,7 +409,7 @@ body{
 #info-close:hover{ background: rgba(255,255,255,0.12); }
 #info-close:active{ transform:scale(0.98); }
 
-/* Content reading layout */
+/* Content */
 #info-content{
     padding: 18px 22px 22px 22px;
     overflow:auto;
@@ -387,8 +419,6 @@ body{
     font-size: 16px;
     line-height: 1.7;
 }
-
-/* Wider column, less “indented” feel */
 #info-content > *{
     max-width: 86ch;
     width: 100%;
@@ -396,7 +426,6 @@ body{
     margin-right: 0;
 }
 
-/* Headline */
 #info-content h2{
     font-family: var(--font-serif);
     font-weight: 700;
@@ -408,7 +437,6 @@ body{
     text-shadow: 0 10px 30px rgba(0,0,0,0.45);
 }
 
-/* Lead / intro line under H2 */
 #info-content h2 + p{
     font-size: 17px;
     line-height: 1.65;
@@ -417,7 +445,6 @@ body{
     margin-bottom: 14px;
 }
 
-/* H3: bigger, bolder, flush-left */
 #info-content h3{
     font-family: var(--font-serif);
     font-weight: 700;
@@ -432,8 +459,6 @@ body{
     padding-top: 18px;
     text-shadow: 0 10px 26px rgba(0,0,0,0.35);
 }
-
-/* Divider above H3 */
 #info-content h3::before{
     content:"";
     position:absolute;
@@ -448,18 +473,14 @@ body{
     );
 }
 
-/* Paragraphs */
 #info-content p{
     color: rgba(255,255,255,0.84);
     margin: 0 0 12px 0;
 }
-
-/* Muted */
 #info-content .muted{
     color: var(--ink-faint);
 }
 
-/* Lists */
 #info-content ul{
     margin: 10px 0 16px 0;
     padding-left: 18px;
@@ -469,7 +490,6 @@ body{
     color: rgba(255,255,255,0.82);
 }
 
-/* Code */
 #info-content code{
     font-family: var(--font-mono);
     font-size: 0.92em;
@@ -480,7 +500,6 @@ body{
     color: rgba(255,255,255,0.92);
 }
 
-/* Blockquote */
 #info-content blockquote{
     margin: 16px 0;
     padding: 12px 14px;
@@ -489,9 +508,3 @@ body{
     border-radius: 14px;
     color: rgba(255,255,255,0.78);
 }
-
-/* =========================
-   NOTE:
-   Removed the old rotated bottom-right portrait handle CSS,
-   because INFO is now part of the left dock everywhere.
-   ========================= */

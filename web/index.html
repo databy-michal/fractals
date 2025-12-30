@@ -118,11 +118,13 @@
 </div>
 
 <div id="controls" aria-label="Zoom controls">
-    <div id="info-toggle" class="btn btn-info" role="button" aria-label="Open info panel" tabindex="0" title="Info (I)">
-        i
+    <div id="actionbar" aria-label="Actions">
+        <div id="action-menu" role="group" aria-label="Zoom and info">
+            <button id="btn-in" class="action-item" type="button" aria-label="Zoom in" title="Zoom in (ArrowUp)">+</button>
+            <button id="btn-out" class="action-item" type="button" aria-label="Zoom out" title="Zoom out (ArrowDown)">−</button>
+            <button id="btn-info" class="action-item" type="button" aria-label="Info" title="Info (I)">i</button>
+        </div>
     </div>
-    <div id="btn-in" class="btn" title="Zoom in (ArrowUp)">▲</div>
-    <div id="btn-out" class="btn" title="Zoom out (ArrowDown)">▼</div>
 </div>
 
 <div id="hud" aria-label="Zoom progress">
