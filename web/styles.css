@@ -491,3 +491,23 @@ body{
     border-radius: 14px;
     color: rgba(255,255,255,0.78);
 }
+
+/* =========================
+   PORTRAIT: move INFO toggle to left-middle (no overlap with top menu)
+   ========================= */
+
+@media (orientation: portrait){
+    #info-toggle{
+        top: 50%;
+        left: calc(12px + env(safe-area-inset-left, 0px));
+        right: auto;
+
+        transform: translateY(-50%);     /* vertically centered */
+        z-index: 46;
+
+        /* optional: slightly tighter for portrait */
+        padding: 9px 10px;
+        font-size: 11px;
+        gap: 8px;
+    }
+}
