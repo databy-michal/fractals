@@ -493,19 +493,24 @@ body{
 }
 
 /* =========================
-   PORTRAIT: move INFO toggle to left-middle (no overlap with top menu)
+   PORTRAIT: INFO toggle as a rotated “handle” in bottom-right
    ========================= */
 
 @media (orientation: portrait){
     #info-toggle{
-        top: 50%;
-        left: calc(12px + env(safe-area-inset-left, 0px));
-        right: auto;
+        top: auto;
+        left: auto;
 
-        transform: translateY(-50%);     /* vertically centered */
-        z-index: 46;
+        /* bottom-right corner (safe-area aware) */
+        right: calc(12px + env(safe-area-inset-right, 0px));
+        /* lift it a bit so it doesn't fight the bottom HUD/progress */
+        bottom: calc(64px + env(safe-area-inset-bottom, 0px));
 
-        /* optional: slightly tighter for portrait */
+        /* rotate like a handle */
+        transform: rotate(-90deg);
+        transform-origin: 100% 100%; /* keep the bottom-right “pinned” */
+
+        /* slightly tighter for portrait */
         padding: 9px 10px;
         font-size: 11px;
         gap: 8px;
