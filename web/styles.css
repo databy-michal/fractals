@@ -200,8 +200,8 @@ body{
 }
 
 /* =========================
-   NEW: Left action menu (same chip style as location menu)
-   + / - / i stacked vertically
+   NEW: Left action menu (slimmer)
+   + / − / i stacked vertically
    ========================= */
 #actionbar{
     position:fixed;
@@ -217,9 +217,9 @@ body{
     display:flex;
     flex-direction:column;
     align-items:center;
-    gap:6px;
+    gap:4px;                    /* slimmer than before */
 
-    padding:10px 10px;
+    padding:8px 8px;            /* match top menu vibe */
     border-radius:999px;
     border:1px solid var(--btn-border);
     background:rgba(0,0,0,0.35);
@@ -228,15 +228,15 @@ body{
     -webkit-backdrop-filter: blur(8px);
 
     font-family: var(--font-mono);
-    letter-spacing:1.2px;
-    text-transform:uppercase;
+    letter-spacing:1.0px;       /* slightly less loud */
+    text-transform:uppercase;    /* keep global style */
     font-size:12px;
     user-select:none;
 }
 
 .action-item{
-    width:44px;
-    height:44px;
+    width:40px;                 /* slimmer */
+    height:40px;                /* slimmer */
     border-radius:999px;
     border:1px solid transparent;
     display:grid;
@@ -257,16 +257,18 @@ body{
     color:rgba(255,255,255,0.95);
 }
 
-/* Make + and − feel a bit more “icon-like” */
+/* + and − */
 #btn-in, #btn-out{
     font-size:18px;
     line-height:1;
 }
 
-/* Info "i" slightly smaller */
+/* IMPORTANT: force lowercase i even though menu is uppercase */
 #btn-info{
-    font-size:14px;
+    font-size:13px;
     line-height:1;
+    text-transform:none;        /* keeps 'i' as 'i' */
+    letter-spacing:0;           /* looks cleaner for single letter */
 }
 
 /* If you still have old elements around, hide them */
