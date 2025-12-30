@@ -7,7 +7,7 @@
    - Portrait: swipe left/right to switch sets
    - Desktop/keyboard: ArrowLeft/ArrowRight to switch sets
    - Reticle overlay shown on load / set switch, hides on first zoom intent
-   - UI UPDATE: Info toggle is now the "i" button inside the left action menu (#btn-info)
+   - UI: left action chip (+ / − / i)
    ========================================================================== */
 
 (() => {
@@ -34,17 +34,16 @@
     // Reticle behavior
     const RETICLE_AUTOHIDE_MS = 2200;
 
-    // Sets (frame counts can differ per set later)
+    // Sets
     const SETS = {
         seahorse_valley: { label: "Seahorse", first: 0, last: 56 },
         tante_renate: { label: "Tante Renate", first: 0, last: 56 },
         deep: { label: "Deep", first: 0, last: 56 },
     };
 
-    // Fixed order for cycling (don’t rely on object order)
     const SET_ORDER = ["seahorse_valley", "tante_renate", "deep"];
 
-    // Variants (folder names in GCS)
+    // Variants
     const VARIANTS = [
         { key: "l_1280x720", w: 1280, h: 720, o: "landscape" },
         { key: "l_1920x1080", w: 1920, h: 1080, o: "landscape" },
@@ -69,11 +68,10 @@
     const hudProgress = document.getElementById("hud-progress");
     const hudFill = hudProgress ? hudProgress.querySelector(".hud-progress-fill") : null;
 
+    // Action menu buttons
     const btnIn = document.getElementById("btn-in");
     const btnOut = document.getElementById("btn-out");
-
-    // UI UPDATE: info toggle is now the action menu "i" button
-    const infoToggle = document.getElementById("btn-info");
+    const btnInfo = document.getElementById("btn-info");
 
     const infoPanel = document.getElementById("info-panel");
     const infoBackdrop = document.getElementById("info-backdrop");
@@ -90,14 +88,8 @@
     // -------------------------
     // Helpers
     // -------------------------
-    function mod(n, m) {
-        return ((n % m) + m) % m;
-    }
-    function range(a, b) {
-        const out = [];
-        for (let i = a; i <= b; i++) out.push(i);
-        return out;
-    }
+    function mod(n, m) { return ((n % m) + m) % m; }
+    function range(a, b) { const out = []; for (let i = a; i <= b; i++) out.push(i); return out; }
 
     function frameName(i) {
         return `${FILE_PREFIX}${String(i).padStart(FILE_DIGITS, "0")}${FILE_EXT}`;
@@ -112,6 +104,10 @@
         if (!c) return { slow: false, saveData: false };
         const slow = c.effectiveType === "slow-2g" || c.effectiveType === "2g";
         return { slow, saveData: !!c.saveData };
+    }
+
+    function isInfoOpen() {
+        return infoPanel && infoPanel.classList.contains("open");
     }
 
     // Stage sizing based on chosen variant aspect.
@@ -135,10 +131,9 @@
         stage.style.height = `${Math.floor(h)}px`;
     }
 
-    // Choose best variant:
     function chooseVariantKey() {
         const o = orientationFromViewport();
-        const candidates = VARIANTS.filter((v) => v.o === o).sort((a, b) => a.w - b.w);
+        const candidates = VARIANTS.filter(v => v.o === o).sort((a, b) => a.w - b.w);
 
         const { slow, saveData } = getNetworkHint();
         if (saveData || slow) return candidates[0].key;
@@ -182,9 +177,7 @@
         reticleArmed = true;
 
         if (reticleTimer) clearTimeout(reticleTimer);
-        reticleTimer = setTimeout(() => {
-            hideReticle();
-        }, RETICLE_AUTOHIDE_MS);
+        reticleTimer = setTimeout(hideReticle, RETICLE_AUTOHIDE_MS);
     }
 
     function hideReticle() {
@@ -229,9 +222,7 @@
 
     function setMenuActive(setName) {
         if (!menuItems.length) return;
-        menuItems.forEach((i) =>
-            i.classList.toggle("active", i.getAttribute("data-set") === setName)
-        );
+        menuItems.forEach(i => i.classList.toggle("active", i.getAttribute("data-set") === setName));
     }
 
     function goToSetIndex(i) {
@@ -243,12 +234,8 @@
         configureSet(nextSet, { preservePos: false });
     }
 
-    function goNextSet() {
-        goToSetIndex(setIndex(state.setName) + 1);
-    }
-    function goPrevSet() {
-        goToSetIndex(setIndex(state.setName) - 1);
-    }
+    function goNextSet() { goToSetIndex(setIndex(state.setName) + 1); }
+    function goPrevSet() { goToSetIndex(setIndex(state.setName) - 1); }
 
     // -------------------------
     // Preload / Cache
@@ -269,11 +256,7 @@
             const im = new Image();
             im.decoding = "async";
             im.onload = async () => {
-                if (im.decode) {
-                    try {
-                        await im.decode();
-                    } catch (_) {}
-                }
+                if (im.decode) { try { await im.decode(); } catch (_) {} }
                 state.ready.add(url);
                 resolve(url);
             };
@@ -313,9 +296,7 @@
     }
 
     function isReadyForBase(baseInt) {
-        return (
-            state.ready.has(urlForPlayPos(baseInt)) && state.ready.has(urlForPlayPos(baseInt + 1))
-        );
+        return state.ready.has(urlForPlayPos(baseInt)) && state.ready.has(urlForPlayPos(baseInt + 1));
     }
 
     async function setSourcesForBase(baseInt) {
@@ -324,11 +305,8 @@
         const currUrl = urlForPlayPos(baseInt);
         const nextUrl = urlForPlayPos(baseInt + 1);
 
-        const p1 = preload(currUrl);
-        const p2 = preload(nextUrl);
-
         try {
-            const [u1, u2] = await Promise.all([p1, p2]);
+            const [u1, u2] = await Promise.all([preload(currUrl), preload(nextUrl)]);
             if (token !== state.swapToken) return;
 
             imgCurr.src = u1;
@@ -336,7 +314,6 @@
 
             scheduleWarm(baseInt);
         } catch (e) {
-            // keep it silent here; you can add a HUD text if you have one
             console.warn(e);
         }
     }
@@ -396,18 +373,15 @@
         imgCurr.style.opacity = opacityCurr.toFixed(4);
         imgNext.style.opacity = opacityNext.toFixed(4);
 
-        // HUD progress bar only
+        // HUD progress bar
         const pos = base + f;
-        const progress = len <= 1 ? 1 : pos / (len - 1);
+        const progress = (len <= 1) ? 1 : (pos / (len - 1));
         const clamped = Math.max(0, Math.min(1, progress));
         const pct = Math.round(clamped * 100);
 
         if (hudFill) hudFill.style.width = `${pct}%`;
         if (hudProgress) hudProgress.setAttribute("aria-valuenow", String(pct));
-
-        if (hudProgress) {
-            hudProgress.classList.toggle("buffering", !isReadyForBase(base));
-        }
+        if (hudProgress) hudProgress.classList.toggle("buffering", !isReadyForBase(base));
 
         state.lastVirtualPos = state.virtualPos;
     }
@@ -422,7 +396,7 @@
 
     function applyVariant(variantKey, { preservePos = true } = {}) {
         state.variantKey = variantKey;
-        state.variant = VARIANTS.find((v) => v.key === variantKey) || null;
+        state.variant = VARIANTS.find(v => v.key === variantKey) || null;
 
         resetCaches();
 
@@ -447,7 +421,6 @@
     function configureSet(setName, { preservePos = false } = {}) {
         state.setName = setName;
 
-        // Show reticle when we reset to the start (load / set switch)
         if (!preservePos) showReticle();
 
         const cfg = SETS[state.setName];
@@ -505,20 +478,26 @@
     // -------------------------
     // Info panel
     // -------------------------
+    function syncInfoButton() {
+        if (!btnInfo) return;
+        btnInfo.classList.toggle("active", isInfoOpen());
+    }
+
     function openInfo() {
         infoPanel.classList.add("open");
         infoPanel.setAttribute("aria-hidden", "false");
+        syncInfoButton();
     }
     function closeInfo() {
         infoPanel.classList.remove("open");
         infoPanel.setAttribute("aria-hidden", "true");
+        syncInfoButton();
     }
     function toggleInfo() {
-        if (infoPanel.classList.contains("open")) closeInfo();
+        if (isInfoOpen()) closeInfo();
         else openInfo();
     }
 
-    // Auto-open info once per tab session (initial load only)
     function autoOpenInfoOnce() {
         try {
             const key = "pf2026_info_opened_once";
@@ -530,7 +509,12 @@
         }
     }
 
-    if (infoToggle) infoToggle.addEventListener("click", toggleInfo);
+    if (btnInfo) {
+        btnInfo.addEventListener("click", toggleInfo);
+        btnInfo.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleInfo(); }
+        });
+    }
     if (infoBackdrop) infoBackdrop.addEventListener("click", closeInfo);
     if (infoClose) infoClose.addEventListener("click", closeInfo);
 
@@ -545,11 +529,10 @@
 
     // ArrowLeft/ArrowRight switches sets (desktop / keyboard)
     window.addEventListener("keydown", (e) => {
-        if (infoPanel.classList.contains("open")) return;
+        if (isInfoOpen()) return;
 
         const t = e.target;
-        const typing =
-            t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
+        const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
         if (typing) return;
 
         if (e.code === "ArrowLeft") {
@@ -565,39 +548,32 @@
     let wheelDelta = 0;
     let wheelRaf = false;
 
-    window.addEventListener(
-        "wheel",
-        (e) => {
-            if (infoPanel.classList.contains("open")) return;
+    window.addEventListener("wheel", (e) => {
+        if (isInfoOpen()) return;
 
-            e.preventDefault();
-            onUserZoomIntent();
+        e.preventDefault();
+        onUserZoomIntent();
 
-            wheelDelta += e.deltaY;
+        wheelDelta += e.deltaY;
 
-            if (!wheelRaf) {
-                wheelRaf = true;
-                requestAnimationFrame(() => {
-                    wheelRaf = false;
-                    const sensitivity = 0.0015;
-                    state.virtualPos += wheelDelta * sensitivity;
-                    wheelDelta = 0;
-                    updateView();
-                });
-            }
-        },
-        { passive: false }
-    );
+        if (!wheelRaf) {
+            wheelRaf = true;
+            requestAnimationFrame(() => {
+                wheelRaf = false;
+                const sensitivity = 0.0015;
+                state.virtualPos += wheelDelta * sensitivity;
+                wheelDelta = 0;
+                updateView();
+            });
+        }
+    }, { passive: false });
 
-    // Up/Down hold zoom
+    // Up/Down hold zoom (logic reused for + / − hold)
     let keyDir = 0;
     let keyRaf = null;
 
     function keyLoop() {
-        if (keyDir === 0) {
-            keyRaf = null;
-            return;
-        }
+        if (keyDir === 0) { keyRaf = null; return; }
         const speed = 0.02;
         state.virtualPos += keyDir * speed;
         updateView();
@@ -605,7 +581,7 @@
     }
 
     window.addEventListener("keydown", (e) => {
-        if (infoPanel.classList.contains("open")) return;
+        if (isInfoOpen()) return;
 
         if (e.code === "ArrowUp") {
             onUserZoomIntent();
@@ -627,33 +603,37 @@
         if (!button) return;
 
         let pressed = false;
+
         const start = () => {
+            if (isInfoOpen()) return;
             onUserZoomIntent();
             pressed = true;
             keyDir = dir;
             if (!keyRaf) keyLoop();
         };
+
         const stop = () => {
             pressed = false;
             if (keyDir === dir) keyDir = 0;
         };
 
+        // mouse
         button.addEventListener("mousedown", start);
         window.addEventListener("mouseup", stop);
 
-        button.addEventListener(
-            "touchstart",
-            (e) => {
-                e.preventDefault();
-                start();
-            },
-            { passive: false }
-        );
+        // touch
+        button.addEventListener("touchstart", (e) => { e.preventDefault(); start(); }, { passive: false });
         window.addEventListener("touchend", stop, { passive: true });
         window.addEventListener("touchcancel", stop, { passive: true });
 
-        button.addEventListener("mouseleave", () => {
-            if (pressed) stop();
+        button.addEventListener("mouseleave", () => { if (pressed) stop(); });
+
+        // keyboard on the button itself
+        button.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); start(); }
+        });
+        button.addEventListener("keyup", (e) => {
+            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); stop(); }
         });
     }
 
@@ -668,111 +648,78 @@
         return Math.hypot(dx, dy);
     }
 
-    window.addEventListener(
-        "touchstart",
-        (e) => {
-            if (infoPanel.classList.contains("open")) return;
-            if (e.touches.length === 2) pinchStartDist = dist(e.touches[0], e.touches[1]);
-        },
-        { passive: true }
-    );
-
-    window.addEventListener(
-        "touchmove",
-        (e) => {
-            if (infoPanel.classList.contains("open")) return;
-            if (e.touches.length === 2 && pinchStartDist) {
-                onUserZoomIntent();
-
-                const d = dist(e.touches[0], e.touches[1]);
-                const ratio = d / pinchStartDist;
-                const dz = Math.log2(ratio);
-
-                state.virtualPos += dz;
-                pinchStartDist = d;
-                updateView();
-            }
-        },
-        { passive: true }
-    );
-
-    window.addEventListener("touchend", () => {
-        pinchStartDist = null;
+    window.addEventListener("touchstart", (e) => {
+        if (isInfoOpen()) return;
+        if (e.touches.length === 2) pinchStartDist = dist(e.touches[0], e.touches[1]);
     }, { passive: true });
-    window.addEventListener("touchcancel", () => {
-        pinchStartDist = null;
+
+    window.addEventListener("touchmove", (e) => {
+        if (isInfoOpen()) return;
+        if (e.touches.length === 2 && pinchStartDist) {
+            onUserZoomIntent();
+
+            const d = dist(e.touches[0], e.touches[1]);
+            const ratio = d / pinchStartDist;
+            const dz = Math.log2(ratio);
+
+            state.virtualPos += dz;
+            pinchStartDist = d;
+            updateView();
+        }
     }, { passive: true });
+
+    window.addEventListener("touchend", () => { pinchStartDist = null; }, { passive: true });
+    window.addEventListener("touchcancel", () => { pinchStartDist = null; }, { passive: true });
 
     // Swipe left/right to switch sets (portrait only, single finger)
     let swipeStartX = null;
     let swipeStartY = null;
     let swipeStartT = 0;
 
-    stage.addEventListener(
-        "touchstart",
-        (e) => {
-            if (infoPanel.classList.contains("open")) return;
-            if (orientationFromViewport() !== "portrait") return;
+    stage.addEventListener("touchstart", (e) => {
+        if (isInfoOpen()) return;
+        if (orientationFromViewport() !== "portrait") return;
 
-            if (e.touches.length !== 1) {
-                swipeStartX = swipeStartY = null;
-                return;
-            }
-
-            swipeStartX = e.touches[0].clientX;
-            swipeStartY = e.touches[0].clientY;
-            swipeStartT = performance.now();
-        },
-        { passive: true }
-    );
-
-    stage.addEventListener(
-        "touchend",
-        (e) => {
-            if (swipeStartX === null) return;
-
-            if (infoPanel.classList.contains("open")) {
-                swipeStartX = swipeStartY = null;
-                return;
-            }
-            if (orientationFromViewport() !== "portrait") {
-                swipeStartX = swipeStartY = null;
-                return;
-            }
-
-            const touch = e.changedTouches && e.changedTouches[0];
-            if (!touch) {
-                swipeStartX = swipeStartY = null;
-                return;
-            }
-
-            const dt = performance.now() - swipeStartT;
-            const dx = touch.clientX - swipeStartX;
-            const dy = touch.clientY - swipeStartY;
-
+        if (e.touches.length !== 1) {
             swipeStartX = swipeStartY = null;
+            return;
+        }
 
-            const MIN_DX = 60;
-            const MAX_DY = 80;
-            const MAX_DT = 600;
+        swipeStartX = e.touches[0].clientX;
+        swipeStartY = e.touches[0].clientY;
+        swipeStartT = performance.now();
+    }, { passive: true });
 
-            if (Math.abs(dx) < MIN_DX) return;
-            if (Math.abs(dy) > MAX_DY) return;
-            if (dt > MAX_DT) return;
+    stage.addEventListener("touchend", (e) => {
+        if (swipeStartX === null) return;
 
-            if (dx < 0) goNextSet();
-            else goPrevSet();
-        },
-        { passive: true }
-    );
+        if (isInfoOpen()) { swipeStartX = swipeStartY = null; return; }
+        if (orientationFromViewport() !== "portrait") { swipeStartX = swipeStartY = null; return; }
 
-    stage.addEventListener(
-        "touchcancel",
-        () => {
-            swipeStartX = swipeStartY = null;
-        },
-        { passive: true }
-    );
+        const touch = e.changedTouches && e.changedTouches[0];
+        if (!touch) { swipeStartX = swipeStartY = null; return; }
+
+        const dt = performance.now() - swipeStartT;
+        const dx = touch.clientX - swipeStartX;
+        const dy = touch.clientY - swipeStartY;
+
+        swipeStartX = swipeStartY = null;
+
+        const MIN_DX = 60;
+        const MAX_DY = 80;
+        const MAX_DT = 600;
+
+        if (Math.abs(dx) < MIN_DX) return;
+        if (Math.abs(dy) > MAX_DY) return;
+        if (dt > MAX_DT) return;
+
+        if (dx < 0) goNextSet();
+        else goPrevSet();
+    }, { passive: true });
+
+    stage.addEventListener("touchcancel", () => {
+        swipeStartX = swipeStartY = null;
+    }, { passive: true });
 
     // -------------------------
     // INIT
@@ -780,6 +727,6 @@
     setMenuActive(DEFAULT_SET);
     configureSet(DEFAULT_SET, { preservePos: false });
 
-    // Open info panel once on initial load (not on set switches)
+    syncInfoButton();
     autoOpenInfoOnce();
 })();

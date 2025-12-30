@@ -150,9 +150,7 @@ body{
     .hud-progress-fill{ transition:none; }
 }
 
-/* =========================
-   Top menu
-   ========================= */
+/* Top menu */
 #topbar{
     position:fixed;
     top:16px;
@@ -202,101 +200,80 @@ body{
 }
 
 /* =========================
-   LEFT ACTION MENU ( +  −  i ) — same “pill language” as top menu
+   NEW: Left action menu (same chip style as location menu)
+   + / - / i stacked vertically
    ========================= */
 #actionbar{
     position:fixed;
-    left:16px;
-    top:50%;
-    transform:translateY(-50%);
-    z-index:50;
-    pointer-events:none; /* only the pill is clickable */
+    left: calc(16px + env(safe-area-inset-left, 0px));
+    top: 50%;
+    transform: translateY(-50%);
+    z-index:46;
+    pointer-events:none;
 }
 
 #action-menu{
     pointer-events:auto;
-
     display:flex;
     flex-direction:column;
+    align-items:center;
     gap:6px;
 
-    padding:8px;
+    padding:10px 10px;
     border-radius:999px;
     border:1px solid var(--btn-border);
     background:rgba(0,0,0,0.35);
     color:rgba(255,255,255,0.85);
-
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
 
     font-family: var(--font-mono);
+    letter-spacing:1.2px;
+    text-transform:uppercase;
+    font-size:12px;
     user-select:none;
 }
 
 .action-item{
-    appearance:none;
-    -webkit-appearance:none;
-    border:1px solid transparent;
-    background:transparent;
-
     width:44px;
     height:44px;
     border-radius:999px;
-
+    border:1px solid transparent;
     display:grid;
     place-items:center;
 
     cursor:pointer;
-    color:rgba(255,255,255,0.88);
+    background:transparent;
+    color:rgba(255,255,255,0.90);
 
     transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
     -webkit-tap-highlight-color:transparent;
 }
-
-/* Make + / − feel like “controls” */
-#btn-in, #btn-out{
-    font-size:22px;
-    line-height:1;
+.action-item:hover{ background:rgba(255,255,255,0.10); }
+.action-item:active{ transform:scale(0.98); }
+.action-item.active{
+    background:rgba(255,255,255,0.14);
+    border-color:rgba(255,255,255,0.18);
+    color:rgba(255,255,255,0.95);
 }
 
-/* i as a clean glyph, not a weird bubble */
-#btn-info{
+/* Make + and − feel a bit more “icon-like” */
+#btn-in, #btn-out{
     font-size:18px;
     line-height:1;
-    font-style: italic;
-    letter-spacing: -0.2px;
 }
 
-.action-item:hover{
-    background:rgba(255,255,255,0.10);
-}
-.action-item:active{
-    transform:scale(0.98);
-}
-.action-item:focus-visible{
-    outline:none;
-    border-color:rgba(255,255,255,0.22);
-    background:rgba(255,255,255,0.10);
+/* Info "i" slightly smaller */
+#btn-info{
+    font-size:14px;
+    line-height:1;
 }
 
-/* Make sure it behaves nicely on small screens / portrait */
-@media (max-width:420px){
-    #actionbar{ left:12px; }
-    #action-menu{ padding:7px; gap:6px; }
-    .action-item{ width:42px; height:42px; }
-}
-@media (orientation: portrait){
-    /* lift slightly so it doesn't fight thumb gestures near bottom + HUD */
-    #actionbar{
-        top:auto;
-        transform:none;
-        bottom: calc(78px + env(safe-area-inset-bottom, 0px));
-    }
-}
+/* If you still have old elements around, hide them */
+#controls{ display:none !important; }
+#info-toggle{ display:none !important; }
 
-/* =========================
-   Info panel
-   ========================= */
+/* Info panel */
 #info-panel{
     position:fixed;
     inset:0;
@@ -357,7 +334,7 @@ body{
     mix-blend-mode: overlay;
 }
 
-/* Header */
+/* Header: stronger “masthead” */
 #info-header{
     display:flex;
     align-items:center;
@@ -381,6 +358,8 @@ body{
     align-items:center;
     gap:10px;
 }
+
+/* Make the dot feel like an “accent” */
 #info-title .dot{
     width:8px;
     height:8px;
@@ -409,7 +388,7 @@ body{
 #info-close:hover{ background: rgba(255,255,255,0.12); }
 #info-close:active{ transform:scale(0.98); }
 
-/* Content */
+/* Content reading layout */
 #info-content{
     padding: 18px 22px 22px 22px;
     overflow:auto;
@@ -419,6 +398,8 @@ body{
     font-size: 16px;
     line-height: 1.7;
 }
+
+/* Reduce indentation */
 #info-content > *{
     max-width: 86ch;
     width: 100%;
@@ -426,6 +407,7 @@ body{
     margin-right: 0;
 }
 
+/* Headline */
 #info-content h2{
     font-family: var(--font-serif);
     font-weight: 700;
@@ -437,6 +419,7 @@ body{
     text-shadow: 0 10px 30px rgba(0,0,0,0.45);
 }
 
+/* Lead under H2 */
 #info-content h2 + p{
     font-size: 17px;
     line-height: 1.65;
@@ -445,6 +428,7 @@ body{
     margin-bottom: 14px;
 }
 
+/* H3: bigger, bolder, flush-left */
 #info-content h3{
     font-family: var(--font-serif);
     font-weight: 700;
@@ -459,6 +443,8 @@ body{
     padding-top: 18px;
     text-shadow: 0 10px 26px rgba(0,0,0,0.35);
 }
+
+/* Divider above H3 */
 #info-content h3::before{
     content:"";
     position:absolute;
@@ -473,14 +459,18 @@ body{
     );
 }
 
+/* Paragraphs */
 #info-content p{
     color: rgba(255,255,255,0.84);
     margin: 0 0 12px 0;
 }
+
+/* Muted */
 #info-content .muted{
     color: var(--ink-faint);
 }
 
+/* Lists */
 #info-content ul{
     margin: 10px 0 16px 0;
     padding-left: 18px;
@@ -490,6 +480,7 @@ body{
     color: rgba(255,255,255,0.82);
 }
 
+/* Code */
 #info-content code{
     font-family: var(--font-mono);
     font-size: 0.92em;
@@ -500,6 +491,7 @@ body{
     color: rgba(255,255,255,0.92);
 }
 
+/* Blockquote */
 #info-content blockquote{
     margin: 16px 0;
     padding: 12px 14px;
