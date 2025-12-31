@@ -82,9 +82,14 @@
             <!-- STEP 1 -->
             <section class="info-step active" data-step="0">
                 <h2>Pour féliciter 2026</h2>
+
+                <p>Jako PF pro letošní rok jsem vygeneroval několik pohledů do fraktální struktury tzv. Mandelbrotovi množiny.</p>
+
+                <p>Přeji vám vše nejlepší nejen v 2026. Buďte nejlepší verzí sebe a nahraďte (alespoň dnes) hlučné exploze "zábavní" pyrotechniky tichým klidem nekonečných variací fraktální geometrie.</p>
+
                 <p class="muted">Buďte nejlepší verzí sebe.</p>
                 <p class="muted" style="margin-top:14px;">
-                    Tip: listuj pomocí šipek dole (<code>←</code>/<code>→</code>) nebo klávesami <code>←</code>/<code>→</code>.
+                    Tip: listuj pomocí šipek dole (<code>←</code>/<code>→</code>) nebo klávesami.
                 </p>
             </section>
 
@@ -92,10 +97,10 @@
             <section class="info-step" data-step="1">
                 <h3>Ovládání</h3>
                 <ul>
-                    <li><code>←</code> / <code>→</code> – přepínej pohledy (sety) Mandelbrotovy množiny (klávesy nebo swipe do strany).</li>
-                    <li><code>+</code> / <code>−</code> – plynule zoomuj (tlačítka, kolečko, pinch).</li>
-                    <li><code>i</code> – otevři / zavři tuto nápovědu.</li>
-                    <li><code>Esc</code> – zavři panel.</li>
+                    <li><code>←</code> / <code>→</code> – Přepínej mezi jednotlivými pohledy na fraktál Mandelbrotovy množiny - klávesami šipek či swipem do strany.</li>
+                    <li><code>+</code> / <code>−</code> – Přibliž si pohled a kontinuálně zoomuj. Klávesami nahoru, dolů, kolečkem nebo gestem.</li>
+                    <li><code>i</code> – Zobraz či skryj panel s nápovědou.</li>
+                    <li><code>Esc</code> – Skryj tento panel.</li>
                 </ul>
             </section>
 
@@ -103,8 +108,8 @@
             <section class="info-step" data-step="2">
                 <h3>O fraktálech</h3>
                 <p>
-                    Fraktál je geometrický útvar, který i přes jednoduché určení vykazuje nekonečně složitou strukturu.
-                    Vyznačuje se sebepodobností napříč měřítky – a často působí „přírodně“, i když je dán krátkým matematickým předpisem.
+                    Fraktál označuje takový geometrický útvar, který přes jednoduché určení vykazuje nekonečně složitou strukturu.
+                    Vyznačuje se sebepodobností napříč měřítky a bohatou, komplexní a zdánlivě přírodní stavbou zapsanou ve stručném matematickém vzorci.
                 </p>
             </section>
 
@@ -112,28 +117,25 @@
             <section class="info-step" data-step="3">
                 <h3>O Mandelbrotově množině</h3>
 
-                <p>Mandelbrotovu množinu definuje rekurzivní posloupnost:</p>
+                <p>Mandelbrotovu množinu definuje posloupnost určená rekurzivním naplněním vzorce:</p>
                 <p>
                     $$z_{0}=0,\qquad z_{n+1}=z_{n}^{2}+c$$
                 </p>
 
-                <p class="muted" style="margin-top:10px;">
-                    Intuice (bez zbytečné omáčky):
-                </p>
-                <ul>
-                    <li>Zvolíš komplexní číslo <code>c</code>.</li>
-                    <li>Začneš v <code>z₀ = 0</code> a opakuješ: „umocni a přičti <code>c</code>“.</li>
-                    <li>Když hodnoty <code>zₙ</code> utečou „mimo kontrolu“ (typicky <code>|zₙ| &gt; 2</code>), bod <code>c</code> do množiny nepatří.</li>
-                    <li>Když zůstávají omezené, <code>c</code> do Mandelbrotovy množiny patří.</li>
-                </ul>
+                <p>Ve zkratce to znamená to, že pro každé jedno komplexní číslo můžeme provést tuto řadu kalkulací:</p>
+                <p>Začneme na nule, umocníme ji, a sečteme s tím daným číslem. Máme za sebou první krok, vezmeme tento výsledek jako základ do druhého kroku, umocníme jej místo té nuly. Tento výsledek dalšího mocnění znovu sečteme s naším původním číslem a máme nový základ pro další krok v řadě.</p>
+                <p>A znovu mocníme, a znovu přičítáme a tak znovu a znovu, třeba do nekonečna.</p>
+                <p>Pokud budeme během toho nekonečného procesu sledovat aktuální hodnotu konkrétní kalkulace, můžeme si všimnout, že pro většinu čísel platí, že tato hodnota po několika málo iteracích, kdy se drží v okolí počátku soustavy souřadnic, záhy vystřelí k nekonečnu.</p>
+                <p>Část čísel ale tuto vlastnost nemá. Hodnota jejich kalkulace trvale zůstává v omezené oblasti.</p>
+                <p>Množinu těchto čísel nazýváme po matematikovi Benoitu Mandelbrotovi, který toto, a další zajímavé implikace vyplývajících z tohoto, dokázal chytrým využitím výpočetní techniky dostat ve známost a v užitečnou praxi.</p>
             </section>
 
             <!-- STEP 5 -->
             <section class="info-step" data-step="4">
                 <h3>O mně</h3>
                 <p>
-                    Jmenuju se Michal Filípek. Jsem chaoticky dobrý a ruce mám špinavé od dat.
-                    Posledních pár let v
+                    Jmenuju se <a href="https://www.linkedin.com/in/michal-filipek/">Michal Filípek</a>. Jsem chaoticky dobrý a ruce mám špinavé od dat.
+                    Posledních 5 let v
                     <a href="https://www.databy.io/?utm_source=social&utm_medium=social&utm_campaign=pf2026michal" target="_blank" rel="noopener">
                         databy.io
                     </a>.
