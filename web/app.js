@@ -24,27 +24,20 @@
     const STEPS_PER_OCTAVE = 1;
     const RATIO_PER_STEP = Math.pow(2, 1 / STEPS_PER_OCTAVE);
 
-    // Preload window
     const WARM_AHEAD = 10;
     const WARM_BEHIND = 2;
-
-    // Keep cache bounded (decoded images can eat memory fast)
     const MAX_CACHE_ENTRIES = 90;
 
-    // Reticle behavior
     const RETICLE_AUTOHIDE_MS = 2200;
 
-    // Sets (frame counts can differ per set later)
     const SETS = {
         seahorse_valley: { label: "Seahorse", first: 0, last: 56 },
         tante_renate: { label: "Tante Renate", first: 0, last: 56 },
         deep: { label: "Deep", first: 0, last: 56 },
     };
 
-    // Fixed order for cycling (don’t rely on object order)
     const SET_ORDER = ["seahorse_valley", "tante_renate", "deep"];
 
-    // Variants (folder names in GCS)
     const VARIANTS = [
         { key: "l_1280x720", w: 1280, h: 720, o: "landscape" },
         { key: "l_1920x1080", w: 1920, h: 1080, o: "landscape" },
@@ -55,7 +48,6 @@
 
     const DEFAULT_SET = "seahorse_valley";
 
-    // 1x1 transparent pixel avoids broken “image icon”
     const BLANK_SRC =
         "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
 
@@ -69,14 +61,22 @@
     const hudProgress = document.getElementById("hud-progress");
     const hudFill = hudProgress ? hudProgress.querySelector(".hud-progress-fill") : null;
 
-    // Action menu buttons (your new UI)
-    const btnIn = document.getElementById("btn-in");     // "+"
-    const btnOut = document.getElementById("btn-out");   // "−"
-    const btnInfo = document.getElementById("btn-info"); // "i"
+    // Action menu
+    const btnIn = document.getElementById("btn-in");
+    const btnOut = document.getElementById("btn-out");
+    const btnInfo = document.getElementById("btn-info");
 
+    // Info panel
     const infoPanel = document.getElementById("info-panel");
     const infoBackdrop = document.getElementById("info-backdrop");
     const infoClose = document.getElementById("info-close");
+    const infoContent = document.getElementById("info-content");
+
+    // Bottom story nav
+    const infoPrev = document.getElementById("info-prev");
+    const infoNext = document.getElementById("info-next");
+    // IMPORTANT: your HTML uses <span id="info-step">1/5</span>
+    const infoCounter = document.getElementById("info-step");
 
     const reticle = document.getElementById("reticle");
 
@@ -92,21 +92,17 @@
     function mod(n, m) {
         return ((n % m) + m) % m;
     }
-
     function range(a, b) {
         const out = [];
         for (let i = a; i <= b; i++) out.push(i);
         return out;
     }
-
     function frameName(i) {
         return `${FILE_PREFIX}${String(i).padStart(FILE_DIGITS, "0")}${FILE_EXT}`;
     }
-
     function orientationFromViewport() {
         return window.innerWidth >= window.innerHeight ? "landscape" : "portrait";
     }
-
     function getNetworkHint() {
         const c = navigator.connection;
         if (!c) return { slow: false, saveData: false };
@@ -114,7 +110,6 @@
         return { slow, saveData: !!c.saveData };
     }
 
-    // Stage sizing based on chosen variant aspect.
     function applyStageLayout(variant) {
         if (!stage) return;
 
@@ -137,7 +132,6 @@
         stage.style.height = `${Math.floor(h)}px`;
     }
 
-    // Choose best variant:
     function chooseVariantKey() {
         const o = orientationFromViewport();
         const candidates = VARIANTS.filter((v) => v.o === o).sort((a, b) => a.w - b.w);
@@ -173,7 +167,7 @@
     }
 
     // -------------------------
-    // Reticle logic
+    // Reticle
     // -------------------------
     let reticleTimer = null;
     let reticleArmed = false;
@@ -184,9 +178,7 @@
         reticleArmed = true;
 
         if (reticleTimer) clearTimeout(reticleTimer);
-        reticleTimer = setTimeout(() => {
-            hideReticle();
-        }, RETICLE_AUTOHIDE_MS);
+        reticleTimer = setTimeout(hideReticle, RETICLE_AUTOHIDE_MS);
     }
 
     function hideReticle() {
@@ -222,7 +214,7 @@
     };
 
     // -------------------------
-    // Set switching helpers
+    // Set switching
     // -------------------------
     function setIndex(name) {
         const i = SET_ORDER.indexOf(name);
@@ -316,7 +308,10 @@
     }
 
     function isReadyForBase(baseInt) {
-        return state.ready.has(urlForPlayPos(baseInt)) && state.ready.has(urlForPlayPos(baseInt + 1));
+        return (
+            state.ready.has(urlForPlayPos(baseInt)) &&
+            state.ready.has(urlForPlayPos(baseInt + 1))
+        );
     }
 
     async function setSourcesForBase(baseInt) {
@@ -342,7 +337,7 @@
     }
 
     // -------------------------
-    // Core render loop
+    // Render loop
     // -------------------------
     function updateView() {
         const len = state.playFrames.length;
@@ -358,7 +353,7 @@
         if (delta > len / 2) delta -= len;
         if (delta < -len / 2) delta += len;
 
-        // Don’t outrun network: clamp if target base isn't ready yet
+        // Don’t outrun network
         if (state.lastBase !== null && base !== state.lastBase && !isReadyForBase(base)) {
             const edgeForward = 0.98;
             const edgeBackward = 0.02;
@@ -396,7 +391,7 @@
         imgCurr.style.opacity = opacityCurr.toFixed(4);
         imgNext.style.opacity = opacityNext.toFixed(4);
 
-        // HUD: subtle progress bar only
+        // HUD progress
         const pos = base + f;
         const progress = len <= 1 ? 1 : pos / (len - 1);
         const clamped = Math.max(0, Math.min(1, progress));
@@ -404,10 +399,7 @@
 
         if (hudFill) hudFill.style.width = `${pct}%`;
         if (hudProgress) hudProgress.setAttribute("aria-valuenow", String(pct));
-
-        if (hudProgress) {
-            hudProgress.classList.toggle("buffering", !isReadyForBase(base));
-        }
+        if (hudProgress) hudProgress.classList.toggle("buffering", !isReadyForBase(base));
 
         state.lastVirtualPos = state.virtualPos;
     }
@@ -425,7 +417,6 @@
         state.variant = VARIANTS.find((v) => v.key === variantKey) || null;
 
         resetCaches();
-
         state.swapToken++;
         state.lastBase = null;
         state.lastWarmBase = null;
@@ -441,13 +432,12 @@
         if (state.variant) applyStageLayout(state.variant);
 
         const base = Math.floor(state.virtualPos);
-        setSourcesForBase(base).finally(() => updateView());
+        setSourcesForBase(base).finally(updateView);
     }
 
     function configureSet(setName, { preservePos = false } = {}) {
         state.setName = setName;
 
-        // Show reticle when we reset to the start (load / set switch)
         if (!preservePos) showReticle();
 
         const cfg = SETS[state.setName];
@@ -467,7 +457,7 @@
         applyVariant(chosenVariant, { preservePos: true });
     }
 
-    // Resize/orientation: maybe switch variant
+    // Resize/orientation
     let resizeRaf = null;
     function onResize() {
         if (resizeRaf) return;
@@ -477,11 +467,8 @@
             if (!state.variantKey) return;
 
             const desired = chooseVariantKey();
-            if (desired !== state.variantKey) {
-                applyVariant(desired, { preservePos: true });
-            } else if (state.variant) {
-                applyStageLayout(state.variant);
-            }
+            if (desired !== state.variantKey) applyVariant(desired, { preservePos: true });
+            else if (state.variant) applyStageLayout(state.variant);
 
             updateView();
         });
@@ -490,9 +477,7 @@
     window.addEventListener("resize", onResize, { passive: true });
     window.addEventListener("orientationchange", onResize, { passive: true });
 
-    // -------------------------
-    // Location menu (click -> switch set)
-    // -------------------------
+    // Location menu
     menuItems.forEach((item) => {
         item.addEventListener("click", () => {
             const setName = item.getAttribute("data-set");
@@ -503,14 +488,14 @@
     });
 
     // -------------------------
-    // Info panel: step-by-step story
+    // Info panel: step-by-step (matches YOUR HTML)
     // -------------------------
-    const infoSteps = Array.from(document.querySelectorAll("#info-content .info-step"));
-    const infoPrev = document.getElementById("info-prev");
-    const infoNext = document.getElementById("info-next");
-    const infoCounter = document.getElementById("info-step-counter");
+    const infoSteps = infoContent ? Array.from(infoContent.querySelectorAll(".info-step")) : [];
 
-    let infoStepIndex = 0;
+    let infoStepIndex = (() => {
+        const idx = infoSteps.findIndex((s) => s.classList.contains("active"));
+        return idx >= 0 ? idx : 0;
+    })();
 
     function showInfoStep(i) {
         const n = infoSteps.length || 1;
@@ -518,15 +503,18 @@
 
         infoSteps.forEach((el, idx) => el.classList.toggle("active", idx === infoStepIndex));
 
-        if (infoCounter) infoCounter.textContent = `${infoStepIndex + 1} / ${n}`;
+        // ✅ Counter update (this is what was broken)
+        // Your HTML uses "1/5" without spaces
+        if (infoCounter) infoCounter.textContent = `${infoStepIndex + 1}/${n}`;
+
         if (infoPrev) infoPrev.disabled = infoStepIndex === 0;
 
         if (infoNext) {
-            infoNext.setAttribute("aria-label", infoStepIndex === n - 1 ? "Zavřít" : "Další");
+            // last → closes
+            infoNext.setAttribute("aria-label", infoStepIndex === n - 1 ? "Close" : "Next");
         }
 
-        const content = document.getElementById("info-content");
-        if (content) content.scrollTop = 0;
+        if (infoContent) infoContent.scrollTop = 0;
     }
 
     function openInfo() {
@@ -544,8 +532,7 @@
 
     function toggleInfo() {
         if (!infoPanel) return;
-        if (infoPanel.classList.contains("open")) closeInfo();
-        else openInfo();
+        infoPanel.classList.contains("open") ? closeInfo() : openInfo();
     }
 
     function nextInfoStep() {
@@ -561,7 +548,24 @@
         showInfoStep(infoStepIndex - 1);
     }
 
-    // Auto-open info once per tab session (initial load only)
+    // Wire buttons
+    if (btnInfo) {
+        btnInfo.addEventListener("click", toggleInfo);
+        btnInfo.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                toggleInfo();
+            }
+        });
+    }
+
+    if (infoPrev) infoPrev.addEventListener("click", prevInfoStep);
+    if (infoNext) infoNext.addEventListener("click", nextInfoStep);
+
+    if (infoBackdrop) infoBackdrop.addEventListener("click", closeInfo);
+    if (infoClose) infoClose.addEventListener("click", closeInfo);
+
+    // Auto-open once per tab
     function autoOpenInfoOnce() {
         try {
             const key = "pf2026_info_opened_once";
@@ -575,30 +579,11 @@
         }
     }
 
-    // Action menu: "i"
-    if (btnInfo) {
-        btnInfo.addEventListener("click", toggleInfo);
-        btnInfo.addEventListener("keydown", (e) => {
-            if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                toggleInfo();
-            }
-        });
-    }
-
-    // Bottom story nav buttons
-    if (infoPrev) infoPrev.addEventListener("click", prevInfoStep);
-    if (infoNext) infoNext.addEventListener("click", nextInfoStep);
-
-    // Backdrop/close
-    if (infoBackdrop) infoBackdrop.addEventListener("click", closeInfo);
-    if (infoClose) infoClose.addEventListener("click", closeInfo);
-
     // -------------------------
     // Inputs
     // -------------------------
 
-    // ArrowLeft/ArrowRight switches sets (desktop / keyboard) — only when info is CLOSED
+    // Set switching (only when info closed)
     window.addEventListener("keydown", (e) => {
         if (infoPanel && infoPanel.classList.contains("open")) return;
 
@@ -616,12 +601,16 @@
         }
     });
 
-    // Info open: ArrowLeft/ArrowRight navigates story steps
+    // Info navigation when open
     window.addEventListener("keydown", (e) => {
-        if (!infoPanel || !infoPanel.classList.contains("open")) {
-            if (e.key === "i" || e.key === "I") toggleInfo();
+        // toggle any time
+        if (e.key === "i" || e.key === "I") {
+            e.preventDefault();
+            toggleInfo();
             return;
         }
+
+        if (!infoPanel || !infoPanel.classList.contains("open")) return;
 
         if (e.key === "Escape") {
             e.preventDefault();
@@ -636,11 +625,6 @@
         if (e.key === "ArrowRight") {
             e.preventDefault();
             nextInfoStep();
-            return;
-        }
-        if (e.key === "i" || e.key === "I") {
-            e.preventDefault();
-            toggleInfo();
             return;
         }
     });
@@ -673,7 +657,7 @@
         { passive: false }
     );
 
-    // Up/Down hold zoom (keyboard)
+    // Up/Down hold zoom
     let keyDir = 0;
     let keyRaf = null;
 
@@ -701,7 +685,7 @@
             if (!keyRaf) keyLoop();
         }
 
-        // Optional: keyboard + / - zoom
+        // Optional: keyboard + / -
         if (e.key === "+" || e.key === "=") {
             onUserZoomIntent();
             state.virtualPos += 0.35;
@@ -722,6 +706,7 @@
         if (!button) return;
 
         let pressed = false;
+
         const start = () => {
             if (infoPanel && infoPanel.classList.contains("open")) return;
             onUserZoomIntent();
@@ -729,16 +714,15 @@
             keyDir = dir;
             if (!keyRaf) keyLoop();
         };
+
         const stop = () => {
             pressed = false;
             if (keyDir === dir) keyDir = 0;
         };
 
-        // Mouse
         button.addEventListener("mousedown", start);
         window.addEventListener("mouseup", stop);
 
-        // Touch
         button.addEventListener(
             "touchstart",
             (e) => {
@@ -747,6 +731,7 @@
             },
             { passive: false }
         );
+
         window.addEventListener("touchend", stop, { passive: true });
         window.addEventListener("touchcancel", stop, { passive: true });
 
@@ -754,7 +739,7 @@
             if (pressed) stop();
         });
 
-        // Click = small nudge (nice on mobile)
+        // Click = nudge
         button.addEventListener("click", () => {
             if (infoPanel && infoPanel.classList.contains("open")) return;
             onUserZoomIntent();
@@ -766,7 +751,7 @@
     bindHold(btnIn, +1);
     bindHold(btnOut, -1);
 
-    // Pinch zoom (mobile)
+    // Pinch zoom
     let pinchStartDist = null;
     function dist(t1, t2) {
         const dx = t1.clientX - t2.clientX;
@@ -789,14 +774,10 @@
             if (infoPanel && infoPanel.classList.contains("open")) return;
             if (e.touches.length === 2 && pinchStartDist) {
                 onUserZoomIntent();
-
                 const d = dist(e.touches[0], e.touches[1]);
                 const ratio = d / pinchStartDist;
                 const dz = Math.log2(ratio);
-
-                // pinch out (ratio > 1, dz > 0) => zoom in
                 state.virtualPos += dz;
-
                 pinchStartDist = d;
                 updateView();
             }
@@ -804,22 +785,10 @@
         { passive: true }
     );
 
-    window.addEventListener(
-        "touchend",
-        () => {
-            pinchStartDist = null;
-        },
-        { passive: true }
-    );
-    window.addEventListener(
-        "touchcancel",
-        () => {
-            pinchStartDist = null;
-        },
-        { passive: true }
-    );
+    window.addEventListener("touchend", () => (pinchStartDist = null), { passive: true });
+    window.addEventListener("touchcancel", () => (pinchStartDist = null), { passive: true });
 
-    // Swipe left/right to switch sets (portrait only, single finger)
+    // Swipe left/right to switch sets (portrait, single finger)
     let swipeStartX = null;
     let swipeStartY = null;
     let swipeStartT = 0;
@@ -883,13 +852,9 @@
             { passive: true }
         );
 
-        stage.addEventListener(
-            "touchcancel",
-            () => {
-                swipeStartX = swipeStartY = null;
-            },
-            { passive: true }
-        );
+        stage.addEventListener("touchcancel", () => {
+            swipeStartX = swipeStartY = null;
+        });
     }
 
     // -------------------------
@@ -898,6 +863,10 @@
     setMenuActive(DEFAULT_SET);
     configureSet(DEFAULT_SET, { preservePos: false });
 
-    // Open info panel once on initial load (not on set switches)
+    // Ensure counter is correct even before opening (optional but nice)
+    if (infoSteps.length && infoCounter) {
+        infoCounter.textContent = `${infoStepIndex + 1}/${infoSteps.length}`;
+    }
+
     autoOpenInfoOnce();
 })();
