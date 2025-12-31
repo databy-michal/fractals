@@ -891,3 +891,63 @@ body{
     outline: 2px solid rgba(255,255,255,0.28);
     outline-offset: 3px;
 }
+
+/* =========================================================
+   INFO CARD: always fit viewport + real scrolling for long steps
+   Paste at END of styles.css
+   ========================================================= */
+
+/* Ensure the overlay never causes “page scroll” behind it */
+#info-panel.open{
+    overflow: hidden;
+}
+
+/* Force the card to always fit inside the visible viewport on mobile.
+   100dvh fixes address-bar issues better than 100vh. */
+#info-card{
+    /* override older layout that used left/right + max-height */
+    top: calc(12px + env(safe-area-inset-top, 0px)) !important;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+
+    left: 50% !important;
+    right: auto !important;
+    transform: translateX(-50%) !important;
+
+    width: min(920px, calc(100vw - 24px)) !important;
+
+    max-height: none !important;
+    height: auto !important;
+
+    display: flex;
+    flex-direction: column;
+}
+
+/* Critical: allow the scroll child inside a flex column to actually scroll */
+#info-content{
+    flex: 1 1 auto;
+    min-height: 0;                 /* <-- THIS is the “long content goes out of view” fix */
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+/* Footer stays visible, content scrolls behind it */
+#info-nav{
+    flex: 0 0 auto;
+}
+
+/* Show only one story step at a time (prevents stacking = “too long”) */
+.info-step{ display: none; }
+.info-step.active{ display: block; }
+
+/* Prevent long links / KaTeX blocks from blowing layout */
+#info-content{
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+/* KaTeX display math can be wider than the column — let it scroll horizontally */
+#info-content .katex-display{
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-bottom: 6px;
+}
