@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="cs">
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -24,7 +24,6 @@
     <meta property="og:image:alt" content="PF 2026 — Mandelbrot fractal deep dive preview">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
-    <meta property="og:image:alt" content="PF 2026 — Mandelbrot fractal deep dive preview image">
 
     <!-- Twitter/X (also helps some apps even if you don't care about X) -->
     <meta name="twitter:card" content="summary_large_image">
@@ -32,7 +31,6 @@
     <meta name="twitter:description" content="PF 2026: interaktivní ponor do Mandelbrotovy množiny.">
     <meta name="twitter:image" content="https://storage.googleapis.com/mandelbrot-set-by-michal-filipek/meta/fractals.jpg">
     <meta name="twitter:image:alt" content="PF 2026 — Mandelbrot fractal deep dive preview">
-    I
 
     <!-- Helps reduce TLS/connection setup latency to GCS -->
     <link rel="preconnect" href="https://storage.googleapis.com" crossorigin>
@@ -53,6 +51,7 @@
 
     <link rel="stylesheet" href="styles.css" />
 
+    <script defer src="i18n.js"></script>
     <script defer src="app.js"></script>
 
     <script defer
@@ -94,9 +93,16 @@
 
 <div id="topbar" aria-label="Location menu">
     <div id="location-menu">
-        <div class="loc-item active" data-set="seahorse_valley" title="Seahorse Valley">Seahorse</div>
-        <div class="loc-item" data-set="tante_renate" title="Tante Renate">Tante Renate</div>
-        <div class="loc-item" data-set="deep" title="Deep">Deep</div>
+        <button type="button" class="loc-item active" data-set="seahorse_valley" title="Seahorse Valley">Seahorse</button>
+        <button type="button" class="loc-item" data-set="tante_renate" title="Tante Renate">Tante Renate</button>
+        <button type="button" class="loc-item" data-set="deep" title="Deep">Deep</button>
+    </div>
+</div>
+
+<div id="langbar" aria-label="Jazyk / Language">
+    <div id="lang-menu" role="group" aria-label="Přepnutí jazyka / Language switch">
+        <button type="button" class="lang-item active" data-lang="cs" lang="cs" aria-pressed="true" title="Čeština">CZ</button>
+        <button type="button" class="lang-item" data-lang="en" lang="en" aria-pressed="false" title="English">EN</button>
     </div>
 </div>
 
@@ -105,36 +111,44 @@
     <div id="info-card" role="dialog" aria-label="Information panel">
         <div id="info-header">
             <div id="info-title"><span class="dot"></span>PF 2026</div>
-            <div id="info-close" role="button" aria-label="Close info panel" title="Close (Esc)">×</div>
+            <div id="info-controls">
+                <button type="button" id="info-min" aria-label="Minimalizovat" title="Minimalizovat">–</button>
+                <button type="button" id="info-max" aria-label="Maximalizovat" title="Maximalizovat">□</button>
+                <button type="button" id="info-close" aria-label="Zavřít" title="Zavřít (Esc)">×</button>
+            </div>
         </div>
         <div id="info-content">
             <!-- STEP 1 -->
-            <section class="info-step active" data-step="0">
+            <section class="info-step active" data-step="0" data-i18n="step-pf">
                 <h2>Pour féliciter 2026</h2>
 
-                <p>Jako PF pro letošní rok jsem vygeneroval několik pohledů do fraktální struktury tzv. Mandelbrotovi množiny.</p>
+                <p>Jako PF pro letošní rok jsem vygeneroval několik pohledů do fraktální struktury tzv. Mandelbrotovy množiny.</p>
 
-                <p>Přeji vám vše nejlepší nejen v 2026. Buďte nejlepší verzí sebe a nahraďte (alespoň dnes) hlučné exploze "zábavní" pyrotechniky tichým klidem nekonečných variací fraktální geometrie.</p>
+                <p>Přeji vám vše nejlepší nejen v 2026. Buďte nejlepší verzí sebe a nahraďte (alespoň dnes) hlučné exploze „zábavní“ pyrotechniky tichým klidem nekonečných variací fraktální geometrie.</p>
 
                 <p class="muted">Buďte nejlepší verzí sebe.</p>
-                <p class="muted" style="margin-top:14px;">
-                    Tip: listuj pomocí šipek dole (<code>←</code>/<code>→</code>) nebo klávesami.
+                <p class="muted tip">
+                    Tip: listuj pomocí šipek dole (<kbd>←</kbd>/<kbd>→</kbd>) nebo klávesami.
                 </p>
             </section>
 
             <!-- STEP 2 -->
-            <section class="info-step" data-step="1">
+            <section class="info-step" data-step="1" data-i18n="step-controls">
                 <h3>Ovládání</h3>
                 <ul>
-                    <li><code>←</code> / <code>→</code> – Přepínej mezi jednotlivými pohledy na fraktál Mandelbrotovy množiny - klávesami šipek či swipem do strany.</li>
-                    <li><code>+</code> / <code>−</code> – Přibliž si pohled a kontinuálně zoomuj. Klávesami nahoru, dolů, kolečkem nebo gestem.</li>
-                    <li><code>i</code> – Zobraz či skryj panel s nápovědou.</li>
-                    <li><code>Esc</code> – Skryj tento panel.</li>
+                    <li><kbd>←</kbd> / <kbd>→</kbd> – Přepínej mezi jednotlivými pohledy na fraktál Mandelbrotovy množiny – klávesami šipek či swipem do strany.</li>
+                    <li><kbd>+</kbd> / <kbd>−</kbd> – Přibliž si pohled a kontinuálně zoomuj. Klávesami nahoru, dolů, kolečkem nebo gestem.</li>
+                    <li><kbd>i</kbd> – Zobraz či skryj panel s nápovědou.</li>
+                    <li><kbd>Esc</kbd> – Skryj tento panel.</li>
                 </ul>
+                <p class="muted desktop-only">
+                    Panel se chová jako okno: přetáhni ho za horní lištu, změň velikost úchytem
+                    v pravém dolním rohu, minimalizuj tlačítkem <kbd>–</kbd>.
+                </p>
             </section>
 
             <!-- STEP 3 -->
-            <section class="info-step" data-step="2">
+            <section class="info-step" data-step="2" data-i18n="step-fractals">
                 <h3>O fraktálech</h3>
                 <p>
                     Fraktál označuje takový geometrický útvar, který přes jednoduché určení vykazuje nekonečně složitou strukturu.
@@ -143,7 +157,7 @@
             </section>
 
             <!-- STEP 4 -->
-            <section class="info-step" data-step="3">
+            <section class="info-step" data-step="3" data-i18n="step-mandelbrot">
                 <h3>O Mandelbrotově množině</h3>
 
                 <p>Mandelbrotovu množinu definuje posloupnost určená rekurzivním naplněním vzorce:</p>
@@ -160,7 +174,7 @@
             </section>
 
             <!-- STEP 5 -->
-            <section class="info-step" data-step="4">
+            <section class="info-step" data-step="4" data-i18n="step-about">
                 <h3>O mně</h3>
                 <p>
                     Jmenuju se <a href="https://www.linkedin.com/in/michal-filipek/">Michal Filípek</a>. Jsem chaoticky dobrý a ruce mám špinavé od dat.
@@ -182,15 +196,16 @@
                 <button class="info-nav-btn" id="info-next" type="button" aria-label="Next">→</button>
             </div>
         </div>
+        <div id="info-resize" aria-hidden="true"></div>
     </div>
 </div>
 
 <!-- Action menu (zoom + info) -->
 <div id="actionbar" aria-label="Actions">
     <div id="action-menu" role="group" aria-label="Zoom and info">
-        <div id="btn-in" class="action-item" role="button" tabindex="0" title="Zoom in (ArrowUp)">+</div>
-        <div id="btn-out" class="action-item" role="button" tabindex="0" title="Zoom out (ArrowDown)">−</div>
-        <div id="btn-info" class="action-item" role="button" tabindex="0" title="Info (I)">i</div>
+        <button type="button" id="btn-in" class="action-item" title="Zoom in (ArrowUp)">+</button>
+        <button type="button" id="btn-out" class="action-item" title="Zoom out (ArrowDown)">−</button>
+        <button type="button" id="btn-info" class="action-item" title="Info (I)">i</button>
     </div>
 </div>
 

@@ -104,7 +104,11 @@ One IIFE, no modules. The whole thing is a single `state` object plus `updateVie
 - **Preload**: sliding window `-2..+10` around the current base, `Map` cache capped at `MAX_CACHE_ENTRIES` (90), warmed via `requestIdleCallback`. `state.ready` tracks *decoded* images (`img.decode()`), which is what `isReadyForBase` gates on.
 - **Variant selection** (`chooseVariantKey`): orientation from viewport aspect → filter variants → smallest one whose width ≥ stage width × DPR (capped 3). `navigator.connection` saveData or 2g forces the smallest. Re-evaluated on resize/orientationchange; a variant change wipes the cache.
 - **Set switching**: arrow keys (desktop, info panel closed), horizontal swipe (portrait only), or the `.loc-item` menu. `swapToken` invalidates in-flight image loads across switches.
-- **Info panel**: `.info-step` sections in index.html, navigated with ←/→; the last "next" closes it. Auto-opens once per tab via `sessionStorage`. The step counter element is `#info-step` (a span), distinct from the `.info-step` sections — easy to confuse.
+- **Info window**: `.info-step` sections in index.html, navigated with ←/→; the last "next" closes it. Auto-opens once per tab via `sessionStorage`. The step counter element is `#info-step` (a span), distinct from the `.info-step` sections — easy to confuse.
+  - **Desktop (>720px)**: behaves like an OS window — drag by title bar, resize by the corner grip, minimize (docks as a chip bottom-left), maximize (also dbl-click the title bar). *Non-modal*: no backdrop, wheel/buttons still zoom the fractal outside the window. Geometry lives in inline styles (set by `ensureFreeGeometry`), so position/size survive close/reopen within a page load; `.minimized`/`.maximized` are `!important` state classes layered over it, `minimizedRestoreCss` stashes geometry across minimize.
+  - **Mobile (≤720px, `MOBILE_LAYOUT_MQ`)**: fixed modal sheet with backdrop; drag/resize/maximize disabled. `isModalInfoOpen()` is the input gate — the sheet blocks fractal input, the floating window doesn't.
+- **Czech typesetting**: `applyCzechTypography()` binds single-letter prepositions/conjunctions (k s v z o u a i) to the next word with U+00A0 at init (ČSN 01 6910), skipping `code/kbd/.katex` and raw-TeX text nodes. `lang="cs"` on `<html>` enables Czech `hyphens: auto`. The reading measure sits on `.info-step` (not its children) so serif headings and body text share a left edge — `ch` is font-relative.
+- **Language switching** (`applyLanguage` in app.js): CZ/EN chip top-right (`#lang-menu`; drops below the location menu under 560px). Czech is the *source* language — info-step markup lives in index.html (sections keyed by `data-i18n`), runtime chrome strings in `CS_UI`. English lives in `web/i18n.js` (`window.PF_I18N.en`); any `null`/missing key falls back to Czech, so a partial translation never breaks the page. **As of 2026-08-03 all EN values are `null` — the structure is wired but nothing is translated.** Switching swaps section `innerHTML` from a pre-KaTeX snapshot (`csStepHtml`), re-runs KaTeX (`renderInfoMath`), reapplies Czech typography (cs only), sets `<html lang>`, and persists to `localStorage` (`pf2026_lang`). Runtime strings go through `t("ui", key)` — don't hardcode new UI text, add a key.
 
 Frame URL: `{FRAME_BASE}/{set}/{variant}/frame_XXXXX.webp` — see the dev/prod table above for `FRAME_BASE`.
 
@@ -114,7 +118,7 @@ The `VARIANTS` array, `FILE_PREFIX`/`FILE_DIGITS`/`FILE_EXT`, and the set names 
 
 ### Frontend (`web/index.html`, `web/styles.css`)
 
-Czech-language content. KaTeX 0.16.27 and IBM Plex load from CDNs (jsdelivr / Google Fonts) — the page is not offline-capable. Styles are hand-written CSS with separate portrait/landscape branches; mobile layout of the info panel has been the subject of most recent commits.
+Czech-language content (`lang="cs"`). KaTeX 0.16.27 and IBM Plex load from CDNs (jsdelivr / Google Fonts) — the page is not offline-capable. `styles.css` is organized into 13 numbered sections (tokens → base → stage → chrome → info window → states → responsive); design tokens live in `:root`, accent color is the palette orange `#f28c1f`. All interactive controls are real `<button>` elements (Enter/Space come free — don't add keydown handlers for them).
 
 ### Infrastructure
 

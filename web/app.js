@@ -8,6 +8,8 @@
    - Desktop/keyboard: ArrowLeft/ArrowRight to switch sets (when info is closed)
    - Reticle overlay shown on load / set switch, hides on first zoom intent
    - Info panel: step-by-step story with ←/→ navigation + closes on last →
+   - Language switcher (CZ/EN, top-right) — EN strings live in i18n.js and
+     fall back to Czech until translated
    ========================================================================== */
 
 (() => {
@@ -100,10 +102,15 @@
     const btnOut = document.getElementById("btn-out");
     const btnInfo = document.getElementById("btn-info");
 
-    // Info panel
+    // Info panel / window
     const infoPanel = document.getElementById("info-panel");
     const infoBackdrop = document.getElementById("info-backdrop");
+    const infoCard = document.getElementById("info-card");
+    const infoHeader = document.getElementById("info-header");
+    const infoMin = document.getElementById("info-min");
+    const infoMax = document.getElementById("info-max");
     const infoClose = document.getElementById("info-close");
+    const infoResize = document.getElementById("info-resize");
     const infoContent = document.getElementById("info-content");
 
     // Bottom story nav
@@ -142,6 +149,20 @@
         if (!c) return { slow: false, saveData: false };
         const slow = c.effectiveType === "slow-2g" || c.effectiveType === "2g";
         return { slow, saveData: !!c.saveData };
+    }
+
+    // Below this width the info panel is a fixed modal sheet;
+    // above it, it behaves like a floating OS window (drag/resize/minimize).
+    const MOBILE_LAYOUT_MQ = window.matchMedia("(max-width: 720px)");
+    function isMobileLayout() {
+        return MOBILE_LAYOUT_MQ.matches;
+    }
+    function infoOpen() {
+        return !!(infoPanel && infoPanel.classList.contains("open"));
+    }
+    // "Modal" = the sheet blocks fractal input. The floating window doesn't.
+    function isModalInfoOpen() {
+        return infoOpen() && isMobileLayout();
     }
 
     function applyStageLayout(variant) {
@@ -537,6 +558,7 @@
             if (desired !== state.variantKey) applyVariant(desired, { preservePos: true });
             else if (state.variant) applyStageLayout(state.variant);
 
+            clampInfoCard();
             updateView();
         });
     }
@@ -578,7 +600,10 @@
 
         if (infoNext) {
             // last → closes
-            infoNext.setAttribute("aria-label", infoStepIndex === n - 1 ? "Close" : "Next");
+            infoNext.setAttribute(
+                "aria-label",
+                t("ui", infoStepIndex === n - 1 ? "navClose" : "navNext")
+            );
         }
 
         if (infoContent) infoContent.scrollTop = 0;
@@ -586,6 +611,7 @@
 
     function openInfo() {
         if (!infoPanel) return;
+        if (isMinimized()) restoreInfo();
         infoPanel.classList.add("open");
         infoPanel.setAttribute("aria-hidden", "false");
         showInfoStep(infoStepIndex);
@@ -615,22 +641,177 @@
         showInfoStep(infoStepIndex - 1);
     }
 
-    // Wire buttons
-    if (btnInfo) {
-        btnInfo.addEventListener("click", toggleInfo);
-        btnInfo.addEventListener("keydown", (e) => {
-            if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                toggleInfo();
-            }
-        });
-    }
+    // Wire buttons (real <button> elements: Enter/Space handled natively)
+    if (btnInfo) btnInfo.addEventListener("click", toggleInfo);
 
     if (infoPrev) infoPrev.addEventListener("click", prevInfoStep);
     if (infoNext) infoNext.addEventListener("click", nextInfoStep);
 
     if (infoBackdrop) infoBackdrop.addEventListener("click", closeInfo);
     if (infoClose) infoClose.addEventListener("click", closeInfo);
+
+    // -------------------------
+    // Info window manager: OS-like drag / resize / minimize / maximize.
+    // Desktop only — on mobile the panel is a fixed sheet (see styles §13).
+    // Geometry set here lives in inline styles, so it survives close/reopen.
+    // -------------------------
+    let minimizedRestoreCss = null;
+
+    function isMinimized() {
+        return !!(infoCard && infoCard.classList.contains("minimized"));
+    }
+    function isMaximized() {
+        return !!(infoCard && infoCard.classList.contains("maximized"));
+    }
+
+    // Convert the CSS-centered card (left:50% + translate) to explicit px
+    // geometry so dragging/resizing doesn't fight the centering transform.
+    function ensureFreeGeometry() {
+        if (!infoCard || infoCard.style.left) return;
+        const r = infoCard.getBoundingClientRect();
+        infoCard.style.left = `${Math.round(r.left)}px`;
+        infoCard.style.top = `${Math.round(r.top)}px`;
+        infoCard.style.width = `${Math.round(r.width)}px`;
+        infoCard.style.height = `${Math.round(r.height)}px`;
+        infoCard.style.maxHeight = "none";
+        infoCard.style.right = "auto";
+        infoCard.style.bottom = "auto";
+        infoCard.style.transform = "none";
+    }
+
+    // Keep a free-floating window inside the viewport (called on resize).
+    function clampInfoCard() {
+        if (!infoCard || !infoCard.style.left) return;
+        if (isMinimized() || isMaximized() || isMobileLayout()) return;
+        const r = infoCard.getBoundingClientRect();
+        const w = Math.min(r.width, window.innerWidth - 16);
+        const h = Math.min(r.height, window.innerHeight - 16);
+        infoCard.style.width = `${Math.round(w)}px`;
+        infoCard.style.height = `${Math.round(h)}px`;
+        infoCard.style.left = `${Math.round(Math.min(Math.max(8, r.left), window.innerWidth - w - 8))}px`;
+        infoCard.style.top = `${Math.round(Math.min(Math.max(8, r.top), window.innerHeight - h - 8))}px`;
+    }
+
+    function minimizeInfo() {
+        if (!infoCard || isMinimized()) return;
+        if (isMaximized()) toggleMaximize();
+        // Stash inline geometry; the .minimized class takes over positioning.
+        minimizedRestoreCss = infoCard.style.cssText;
+        infoCard.style.cssText = "";
+        infoCard.classList.add("minimized");
+        infoPanel.classList.add("min");
+        if (infoMin) {
+            infoMin.textContent = "+";
+            infoMin.title = t("ui", "restore");
+            infoMin.setAttribute("aria-label", t("ui", "restore"));
+        }
+    }
+
+    function restoreInfo() {
+        if (!infoCard || !isMinimized()) return;
+        infoCard.classList.remove("minimized");
+        infoPanel.classList.remove("min");
+        if (minimizedRestoreCss !== null) infoCard.style.cssText = minimizedRestoreCss;
+        minimizedRestoreCss = null;
+        if (infoMin) {
+            infoMin.textContent = "–";
+            infoMin.title = t("ui", "minimize");
+            infoMin.setAttribute("aria-label", t("ui", "minimize"));
+        }
+        clampInfoCard();
+    }
+
+    function toggleMinimize() {
+        isMinimized() ? restoreInfo() : minimizeInfo();
+    }
+
+    function toggleMaximize() {
+        if (!infoCard || isMobileLayout() || isMinimized()) return;
+        ensureFreeGeometry(); // remember pre-maximize geometry in inline styles
+        const maxed = infoCard.classList.toggle("maximized");
+        if (infoMax) {
+            infoMax.textContent = maxed ? "❐" : "□";
+            infoMax.title = t("ui", maxed ? "restoreSize" : "maximize");
+            infoMax.setAttribute("aria-label", infoMax.title);
+        }
+    }
+
+    if (infoMin) infoMin.addEventListener("click", toggleMinimize);
+    if (infoMax) infoMax.addEventListener("click", toggleMaximize);
+
+    // Drag by the title bar
+    let dragState = null;
+
+    if (infoHeader && infoCard) {
+        infoHeader.addEventListener("pointerdown", (e) => {
+            if (isMobileLayout() || isMinimized() || isMaximized()) return;
+            if (e.target.closest("button")) return;
+            ensureFreeGeometry();
+            const r = infoCard.getBoundingClientRect();
+            dragState = { id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top };
+            infoCard.classList.add("dragging");
+            infoHeader.setPointerCapture(e.pointerId);
+        });
+
+        infoHeader.addEventListener("pointermove", (e) => {
+            if (!dragState || e.pointerId !== dragState.id) return;
+            const w = infoCard.offsetWidth;
+            const maxX = Math.max(8, window.innerWidth - w - 8);
+            const maxY = Math.max(8, window.innerHeight - 48); // keep title bar reachable
+            infoCard.style.left = `${Math.round(Math.min(Math.max(8, e.clientX - dragState.dx), maxX))}px`;
+            infoCard.style.top = `${Math.round(Math.min(Math.max(8, e.clientY - dragState.dy), maxY))}px`;
+        });
+
+        const endDrag = (e) => {
+            if (!dragState || e.pointerId !== dragState.id) return;
+            dragState = null;
+            infoCard.classList.remove("dragging");
+        };
+        infoHeader.addEventListener("pointerup", endDrag);
+        infoHeader.addEventListener("pointercancel", endDrag);
+
+        // OS conventions: double-click title bar maximizes; click restores a
+        // minimized window.
+        infoHeader.addEventListener("dblclick", (e) => {
+            if (e.target.closest("button") || isMinimized()) return;
+            toggleMaximize();
+        });
+        infoHeader.addEventListener("click", (e) => {
+            if (!isMinimized() || e.target.closest("button")) return;
+            restoreInfo();
+        });
+    }
+
+    // Resize by the corner grip
+    let resizeState = null;
+
+    if (infoResize && infoCard) {
+        infoResize.addEventListener("pointerdown", (e) => {
+            if (isMobileLayout() || isMinimized() || isMaximized()) return;
+            e.preventDefault();
+            ensureFreeGeometry();
+            const r = infoCard.getBoundingClientRect();
+            resizeState = { id: e.pointerId, w: r.width, h: r.height, x: e.clientX, y: e.clientY, left: r.left, top: r.top };
+            infoResize.setPointerCapture(e.pointerId);
+        });
+
+        infoResize.addEventListener("pointermove", (e) => {
+            if (!resizeState || e.pointerId !== resizeState.id) return;
+            const maxW = window.innerWidth - resizeState.left - 8;
+            const maxH = window.innerHeight - resizeState.top - 8;
+            const w = Math.min(Math.max(340, resizeState.w + (e.clientX - resizeState.x)), maxW);
+            const h = Math.min(Math.max(260, resizeState.h + (e.clientY - resizeState.y)), maxH);
+            infoCard.style.width = `${Math.round(w)}px`;
+            infoCard.style.height = `${Math.round(h)}px`;
+        });
+
+        const endResize = (e) => {
+            if (!resizeState || e.pointerId !== resizeState.id) return;
+            resizeState = null;
+        };
+        infoResize.addEventListener("pointerup", endResize);
+        infoResize.addEventListener("pointercancel", endResize);
+    }
 
     // Auto-open once per tab
     function autoOpenInfoOnce() {
@@ -703,7 +884,12 @@
     window.addEventListener(
         "wheel",
         (e) => {
-            if (infoPanel && infoPanel.classList.contains("open")) return;
+            if (infoOpen()) {
+                // Over the window: let its content scroll normally.
+                if (e.target && e.target.closest && e.target.closest("#info-card")) return;
+                // Mobile sheet is modal; the floating window is not.
+                if (isMobileLayout()) return;
+            }
 
             e.preventDefault();
             onUserZoomIntent();
@@ -740,7 +926,7 @@
     }
 
     window.addEventListener("keydown", (e) => {
-        if (infoPanel && infoPanel.classList.contains("open")) return;
+        if (isModalInfoOpen()) return;
 
         if (e.code === "ArrowUp") {
             onUserZoomIntent();
@@ -775,7 +961,7 @@
         let pressed = false;
 
         const start = () => {
-            if (infoPanel && infoPanel.classList.contains("open")) return;
+            if (isModalInfoOpen()) return;
             onUserZoomIntent();
             pressed = true;
             keyDir = dir;
@@ -808,7 +994,7 @@
 
         // Click = nudge
         button.addEventListener("click", () => {
-            if (infoPanel && infoPanel.classList.contains("open")) return;
+            if (isModalInfoOpen()) return;
             onUserZoomIntent();
             state.virtualPos += dir * 0.35;
             updateView();
@@ -829,7 +1015,7 @@
     window.addEventListener(
         "touchstart",
         (e) => {
-            if (infoPanel && infoPanel.classList.contains("open")) return;
+            if (isModalInfoOpen()) return;
             if (e.touches.length === 2) pinchStartDist = dist(e.touches[0], e.touches[1]);
         },
         { passive: true }
@@ -838,7 +1024,7 @@
     window.addEventListener(
         "touchmove",
         (e) => {
-            if (infoPanel && infoPanel.classList.contains("open")) return;
+            if (isModalInfoOpen()) return;
             if (e.touches.length === 2 && pinchStartDist) {
                 onUserZoomIntent();
                 const d = dist(e.touches[0], e.touches[1]);
@@ -925,9 +1111,164 @@
     }
 
     // -------------------------
+    // Czech typesetting: bind single-letter prepositions/conjunctions
+    // (k, s, v, z, o, u, a, i) to the following word with a no-break space,
+    // so lines never end with them (ČSN 01 6910).
+    // -------------------------
+    function applyCzechTypography(root) {
+        if (!root) return;
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+            acceptNode(node) {
+                const p = node.parentElement;
+                if (!p) return NodeFilter.FILTER_REJECT;
+                if (p.closest("code, kbd, pre, script, style, .katex")) {
+                    return NodeFilter.FILTER_REJECT;
+                }
+                // Leave raw TeX alone (KaTeX may not have run yet).
+                if (node.nodeValue.includes("$")) return NodeFilter.FILTER_REJECT;
+                return NodeFilter.FILTER_ACCEPT;
+            },
+        });
+
+        const nodes = [];
+        while (walker.nextNode()) nodes.push(walker.currentNode);
+
+        for (const n of nodes) {
+            n.nodeValue = n.nodeValue.replace(
+                /([\s(„]|^)([KSVZOUAIksvzouai])[ \t]+(?=\S)/g,
+                "$1$2 "
+            );
+        }
+    }
+
+    // -------------------------
+    // Language switching (structure only — EN strings live in i18n.js;
+    // untranslated keys fall back to the Czech source below).
+    // -------------------------
+    const LANGS = ["cs", "en"];
+    const LANG_KEY = "pf2026_lang";
+
+    const langMenu = document.getElementById("lang-menu");
+    const langItems = langMenu ? Array.from(langMenu.querySelectorAll(".lang-item")) : [];
+
+    // Czech is the source language and lives in index.html. Snapshot the raw
+    // markup before KaTeX rewrites it, so switching back restores clean TeX
+    // for a re-render.
+    const i18nSections = infoContent
+        ? Array.from(infoContent.querySelectorAll("[data-i18n]"))
+        : [];
+    const csStepHtml = new Map(
+        i18nSections.map((el) => [el.getAttribute("data-i18n"), el.innerHTML])
+    );
+
+    // Czech originals for strings app.js sets at runtime (titles/aria).
+    const CS_UI = {
+        minimize: "Minimalizovat",
+        restore: "Obnovit",
+        maximize: "Maximalizovat",
+        restoreSize: "Obnovit velikost",
+        close: "Zavřít (Esc)",
+        closeLabel: "Zavřít",
+        zoomIn: "Zoom in (ArrowUp)",
+        zoomOut: "Zoom out (ArrowDown)",
+        infoBtn: "Info (I)",
+        navPrev: "Previous",
+        navNext: "Next",
+        navClose: "Close",
+    };
+
+    let lang = (() => {
+        try {
+            const stored = localStorage.getItem(LANG_KEY);
+            if (LANGS.includes(stored)) return stored;
+        } catch (_) {}
+        return "cs";
+    })();
+
+    function t(group, key) {
+        if (lang !== "cs") {
+            const dict = window.PF_I18N && window.PF_I18N[lang];
+            const v = dict && dict[group] ? dict[group][key] : null;
+            if (v != null) return v;
+        }
+        return group === "ui" ? CS_UI[key] : csStepHtml.get(key);
+    }
+
+    // KaTeX auto-render (same config as the inline onload in index.html) —
+    // needed again after an innerHTML swap replaces rendered math with raw TeX.
+    function renderInfoMath() {
+        if (!infoContent || typeof window.renderMathInElement !== "function") return;
+        window.renderMathInElement(infoContent, {
+            delimiters: [
+                { left: "$$", right: "$$", display: true },
+                { left: "\\(", right: "\\)", display: false },
+                { left: "\\[", right: "\\]", display: true },
+            ],
+            throwOnError: false,
+        });
+    }
+
+    function applyLanguage(next) {
+        lang = next;
+        try {
+            localStorage.setItem(LANG_KEY, lang);
+        } catch (_) {}
+
+        // Drives `hyphens: auto` and assistive tech.
+        document.documentElement.lang = lang;
+
+        langItems.forEach((b) => {
+            const active = b.getAttribute("data-lang") === lang;
+            b.classList.toggle("active", active);
+            b.setAttribute("aria-pressed", String(active));
+        });
+
+        i18nSections.forEach((el) => {
+            el.innerHTML = t("steps", el.getAttribute("data-i18n"));
+        });
+        if (lang === "cs") applyCzechTypography(infoContent);
+        renderInfoMath();
+
+        // Runtime-managed chrome strings, respecting current window state.
+        if (infoClose) {
+            infoClose.title = t("ui", "close");
+            infoClose.setAttribute("aria-label", t("ui", "closeLabel"));
+        }
+        if (infoMin) {
+            const k = isMinimized() ? "restore" : "minimize";
+            infoMin.title = t("ui", k);
+            infoMin.setAttribute("aria-label", t("ui", k));
+        }
+        if (infoMax) {
+            const k = isMaximized() ? "restoreSize" : "maximize";
+            infoMax.title = t("ui", k);
+            infoMax.setAttribute("aria-label", t("ui", k));
+        }
+        if (btnIn) btnIn.title = t("ui", "zoomIn");
+        if (btnOut) btnOut.title = t("ui", "zoomOut");
+        if (btnInfo) btnInfo.title = t("ui", "infoBtn");
+        if (infoPrev) infoPrev.setAttribute("aria-label", t("ui", "navPrev"));
+        if (infoNext) {
+            const n = infoSteps.length || 1;
+            infoNext.setAttribute(
+                "aria-label",
+                t("ui", infoStepIndex === n - 1 ? "navClose" : "navNext")
+            );
+        }
+    }
+
+    langItems.forEach((item) => {
+        item.addEventListener("click", () => {
+            const next = item.getAttribute("data-lang");
+            if (next && next !== lang) applyLanguage(next);
+        });
+    });
+
+    // -------------------------
     // INIT
     // -------------------------
     setMenuActive(DEFAULT_SET);
+    applyLanguage(lang);
 
     // Ensure counter is correct even before opening (optional but nice)
     if (infoSteps.length && infoCounter) {
