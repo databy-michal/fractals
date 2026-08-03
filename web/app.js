@@ -15,7 +15,41 @@
     // CONFIG
     // -------------------------
     const GCS_BUCKET = "mandelbrot-set-by-michal-filipek";
-    const GCS_BASE = `https://storage.googleapis.com/${GCS_BUCKET}/sets`;
+    const REMOTE_BASE = `https://storage.googleapis.com/${GCS_BUCKET}/sets`;
+
+    // web/frames is a symlink to ../output/sets, so locally generated frames are
+    // reachable from a static server started inside web/.
+    const LOCAL_BASE = "frames";
+
+    // The live site — short-circuits the probe below so prod costs nothing.
+    const PROD_HOST = "pf2026.databy.michal.filipek.online";
+
+    // Resolved at init. Rather than guess "am I in dev?" from the hostname
+    // (breaks on LAN IPs, custom hostnames, tunnels), just ask whether local
+    // frames are actually reachable. Override with ?frames=local|remote.
+    let FRAME_BASE = REMOTE_BASE;
+    let USING_LOCAL = false;
+
+    async function localFramesAvailable() {
+        // file:// can't be probed with fetch; assume local.
+        if (location.protocol === "file:") return true;
+
+        const url = `${LOCAL_BASE}/${DEFAULT_SET}/${chooseVariantKey()}/${frameName(0)}`;
+        try {
+            const res = await fetch(url, { method: "HEAD", cache: "no-store" });
+            return res.ok;
+        } catch (_) {
+            return false;
+        }
+    }
+
+    async function resolveFrameBase() {
+        const forced = new URLSearchParams(location.search).get("frames");
+        if (forced === "local") return LOCAL_BASE;
+        if (forced === "remote") return REMOTE_BASE;
+        if (location.hostname === PROD_HOST) return REMOTE_BASE;
+        return (await localFramesAvailable()) ? LOCAL_BASE : REMOTE_BASE;
+    }
 
     const FILE_PREFIX = "frame_";
     const FILE_DIGITS = 5;
@@ -163,7 +197,13 @@
     }
 
     function tileBase(setName, variantKey) {
-        return `${GCS_BASE}/${setName}/${variantKey}`;
+        return `${FRAME_BASE}/${setName}/${variantKey}`;
+    }
+
+    // Same frame, but served from GCS — used as a dev fallback when a set or
+    // variant hasn't been generated locally.
+    function remoteFallbackUrl(localUrl) {
+        return REMOTE_BASE + localUrl.slice(LOCAL_BASE.length);
     }
 
     // -------------------------
@@ -257,10 +297,8 @@
         }
     }
 
-    function preload(url) {
-        if (state.cache.has(url)) return state.cache.get(url);
-
-        const p = new Promise((resolve, reject) => {
+    function loadImage(url) {
+        return new Promise((resolve, reject) => {
             const im = new Image();
             im.decoding = "async";
             im.onload = async () => {
@@ -269,11 +307,40 @@
                         await im.decode();
                     } catch (_) {}
                 }
-                state.ready.add(url);
                 resolve(url);
             };
             im.onerror = () => reject(new Error("Failed to load " + url));
             im.src = url;
+        });
+    }
+
+    let warnedLocalMiss = false;
+
+    function preload(url) {
+        if (state.cache.has(url)) return state.cache.get(url);
+
+        let p = loadImage(url);
+
+        // Dev: fall back to the hosted frames if this set/variant wasn't
+        // generated locally, so the stage never goes blank.
+        if (USING_LOCAL) {
+            p = p.catch(() => {
+                if (!warnedLocalMiss) {
+                    warnedLocalMiss = true;
+                    console.warn(
+                        `[PF2026] Missing local frame ${url} — falling back to GCS. ` +
+                            `Generate it, or use ?frames=remote.`
+                    );
+                }
+                return loadImage(remoteFallbackUrl(url));
+            });
+        }
+
+        // state.ready is keyed by the requested url (what isReadyForBase checks),
+        // while the promise resolves to the url that actually loaded.
+        p = p.then((loadedUrl) => {
+            state.ready.add(url);
+            return loadedUrl;
         });
 
         state.cache.set(url, p);
@@ -861,7 +928,6 @@
     // INIT
     // -------------------------
     setMenuActive(DEFAULT_SET);
-    configureSet(DEFAULT_SET, { preservePos: false });
 
     // Ensure counter is correct even before opening (optional but nice)
     if (infoSteps.length && infoCounter) {
@@ -869,4 +935,15 @@
     }
 
     autoOpenInfoOnce();
+
+    resolveFrameBase().then((base) => {
+        FRAME_BASE = base;
+        USING_LOCAL = base === LOCAL_BASE;
+
+        console.info(
+            `[PF2026] frames: ${USING_LOCAL ? `local (${LOCAL_BASE}/)` : "remote (GCS)"}`
+        );
+
+        configureSet(DEFAULT_SET, { preservePos: false });
+    });
 })();

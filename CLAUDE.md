@@ -1,0 +1,133 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project Overview
+
+PF 2026 — an interactive web-based Mandelbrot zoom viewer. Two independent components:
+
+1. **Rust generator** (`generator/`) — renders a pre-computed zoom sequence to WebP frames on disk.
+2. **Vanilla JS viewer** (`web/`) — cross-fades between those frames to fake a continuous zoom.
+
+Frames are *not* rendered in the browser. They're generated offline, uploaded to a public GCS bucket, and fetched by URL. The web app is a static site deployed to Cloud Run (nginx in Docker).
+
+> `README.md` is **stale** — it describes an older Leaflet/XYZ-tile design that no longer exists. Don't trust it; trust this file and the source.
+
+## Build & Run
+
+### Generator (Rust)
+```bash
+cd generator
+cargo build --release          # --release is mandatory; debug is unusably slow
+cargo run --release                                    # default variant, frames 0..=45
+cargo run --release -- l_1920x1080                     # positional shorthand for --variant
+cargo run --release -- l_2560x1440 --from 10 --to 20
+cargo run --release -- l_2560x1440 --main-only         # skip prelude tail
+cargo run --release -- l_2560x1440 --prelude-only
+cargo run --release -- --help
+```
+
+Variants: `l_1280x720`, `l_1920x1080`, `l_2560x1440`, `p_720x1280`, `p_1080x1920` (`l_` = landscape, `p_` = portrait).
+
+**Frames are skipped if the output file already exists** (`exists_frame` in render.rs). To re-render after changing coordinates, palette, or iteration counts, **delete the output directory first** — otherwise the run silently no-ops.
+
+There is no test suite, no linter config, and no CI. `cargo build` / `cargo clippy` are the only checks.
+
+### Frontend
+```bash
+ln -sfn ../output/sets web/frames   # one-time, after a fresh clone
+cd web && npx http-server -p 8080 -c-1
+```
+
+`-c-1` disables caching. **Without it `http-server` sends `Cache-Control: max-age=3600`**, so the browser keeps serving a stale `app.js`/`styles.css` for an hour and restarting the server changes nothing — edits appear to have no effect. If you hit that, hard-reload (Ctrl+Shift+R).
+No build step, no bundler, no package.json. `web/` is served verbatim.
+
+**Frame source is environment-dependent** (`resolveFrameBase` in app.js):
+
+Resolution order at init (async, before `configureSet` runs):
+
+1. `?frames=local` / `?frames=remote` — explicit override.
+2. `location.hostname === PROD_HOST` → remote. Fast path so the live site skips the probe.
+3. Otherwise **probe**: `HEAD frames/{default set}/{chosen variant}/frame_00000.webp`. 200 → local, anything else → remote.
+
+The probe replaces hostname sniffing deliberately — dev gets reached over LAN IPs, `*.local` names, and tunnels, and a hostname allowlist silently falls through to (currently broken) GCS in those cases. `web/frames` is a **gitignored symlink to `../output/sets`**. The chosen source is logged to the console at startup. A frame missing locally still falls back to GCS per-request (warned once) rather than blanking the stage.
+
+The symlink is required because the dev server's root is `web/`, which can't reach `../output/`. It's excluded in both `.gitignore` and `.dockerignore`, so it never reaches a built image.
+
+### Generate + upload one variant
+```bash
+cd generator/scripts
+BUCKET="mandelbrot-set-by-michal-filipek" bash 'script,sh' l_2560x1440 --upload
+```
+(The comma in the filename is not a typo.) The script has `seahorse_valley` **hardcoded** in its output and destination paths — edit `OUT_DIR`/`DEST` when working on a different set, or the upload lands in the wrong place.
+
+### Deploy
+```bash
+docker build -t pf2026 . && docker run -p 8080:8080 pf2026
+gcloud builds submit --config=cloudbuild.yaml   # → Artifact Registry → Cloud Run (europe-west1)
+```
+
+## Architecture
+
+### Frame numbering (the core contract)
+
+This is the coupling that matters most; generator and viewer must agree on it.
+
+| Range | Meaning |
+|---|---|
+| `0..=45` | Main zoom frames. Frame `z` covers view width `4 / 2^z` around (CX, CY). Count = `MAIN_MAX_ZOOM + 1`. |
+| `46..=55` | Prelude tail — a 10-frame flyout (`PRELUDE_MIN_EXP..=PRELUDE_MAX_EXP`, i.e. exp `-10..=-1`) that drifts from the whole-set view at (-0.5, 0) toward the target center, fading in from black. |
+| `56` | Seam frame — a byte copy of `frame_00000`, so the viewer's modular wrap-around is visually continuous. |
+
+The viewer plays this as a **loop**: `SETS[x] = { first: 0, last: 56 }` in app.js and `state.virtualPos` wraps modulo the frame count. Change `MAIN_MAX_ZOOM` or the prelude exponent range and you must update `last` in app.js to match, or the loop will request 404s / skip frames.
+
+### Generator (`generator/src/`)
+
+- **main.rs** — arg parsing, then two phases: main frames, then `generate_prelude_tail`. Picks the render engine per frame by zoom depth.
+- **config.rs** — all tunables. To render a *different location* you edit this file and recompile; there is no CLI flag for the set.
+  - `CX_STR` / `CY_STR` — center as decimal strings (parsed to f64 *or* arbitrary-precision `DBig` depending on path, hence strings).
+  - `OUT_ROOT` — **this is what actually determines the output directory.** `SET_NAME` is declared but never read anywhere; it's a stale label. Changing `SET_NAME` alone does nothing — change `OUT_ROOT`.
+  - `MAIN_MAX_ZOOM` (45), `F64_MAX_ZOOM` (37), `VARIANTS`, `DEFAULT_VARIANT`.
+- **render.rs** — two Mandelbrot code paths sharing one palette/coloring function:
+  - `render_f64_main` for `z <= F64_MAX_ZOOM` (37). Plain f64, fast.
+  - `render_dbig` for deeper zooms, where f64 mantissa runs out and the image would turn to blocky mush. Uses `dashu::DBig` at `prec_digits_for(z, w, h)` digits — orders of magnitude slower, hence the progress bar with ETA that only this path has.
+  - Both parallelize over **rows** via `rayon` `par_chunks_mut(row_stride)` on a flat RGB byte buffer.
+  - `max_iter_for(z) = 450 + z * 50` — iteration budget must grow with zoom or deep frames go flat black.
+  - Coloring: 5-entry cyclic `PALETTE` with smooth escape-time (`nu`) interpolation at `scale = 25.0`. In-set points get `PALETTE[0]`. Prelude frames additionally force `PALETTE[0]` below `PRELUDE_BLACK_ESCAPE_CUTOFF` and multiply by a `fade` factor.
+
+### Frontend (`web/app.js`)
+
+One IIFE, no modules. The whole thing is a single `state` object plus `updateView()`.
+
+- **Zoom illusion**: two stacked `<img>` elements. `virtualPos` is a float frame position; the integer part selects the pair `(base, base+1)`, the fraction `f` drives `scale(2^f)` on the current image and `scale(2^(f-1))` on the next, with a cos/sin opacity cross-fade. All input methods (wheel, arrow keys, +/-, pinch, hold-to-zoom buttons) do nothing but move `virtualPos` and call `updateView()`.
+- **"Don't outrun network"**: if the next base's images aren't decoded yet, `updateView` pins `virtualPos` at the edge of the current frame (0.98 forward / 0.02 backward) instead of jumping. This is why zooming stalls rather than flashing blanks.
+- **Preload**: sliding window `-2..+10` around the current base, `Map` cache capped at `MAX_CACHE_ENTRIES` (90), warmed via `requestIdleCallback`. `state.ready` tracks *decoded* images (`img.decode()`), which is what `isReadyForBase` gates on.
+- **Variant selection** (`chooseVariantKey`): orientation from viewport aspect → filter variants → smallest one whose width ≥ stage width × DPR (capped 3). `navigator.connection` saveData or 2g forces the smallest. Re-evaluated on resize/orientationchange; a variant change wipes the cache.
+- **Set switching**: arrow keys (desktop, info panel closed), horizontal swipe (portrait only), or the `.loc-item` menu. `swapToken` invalidates in-flight image loads across switches.
+- **Info panel**: `.info-step` sections in index.html, navigated with ←/→; the last "next" closes it. Auto-opens once per tab via `sessionStorage`. The step counter element is `#info-step` (a span), distinct from the `.info-step` sections — easy to confuse.
+
+Frame URL: `{FRAME_BASE}/{set}/{variant}/frame_XXXXX.webp` — see the dev/prod table above for `FRAME_BASE`.
+
+⚠️ As of 2026-08-02 the GCS bucket returns **403** for frame requests (no longer public), so the *production* path is currently broken and prod shows a blank stage. Local dev is unaffected. Fixing prod means restoring public read on `gs://mandelbrot-set-by-michal-filipek`, or serving frames from somewhere else.
+
+The `VARIANTS` array, `FILE_PREFIX`/`FILE_DIGITS`/`FILE_EXT`, and the set names in `SETS`/`SET_ORDER` are hand-duplicated from the Rust config. There's no codegen — change one side, change the other.
+
+### Frontend (`web/index.html`, `web/styles.css`)
+
+Czech-language content. KaTeX 0.16.27 and IBM Plex load from CDNs (jsdelivr / Google Fonts) — the page is not offline-capable. Styles are hand-written CSS with separate portrait/landscape branches; mobile layout of the info panel has been the subject of most recent commits.
+
+### Infrastructure
+
+- **Dockerfile** — `nginx:stable-alpine`, copies `web/` to the nginx root. No build stage.
+- **nginx.conf** — `index.html` and the manifest/favicon are cache-busting-friendly (`no-store` / 1h); everything else is `max-age=31536000, immutable`. Since there's no content hashing in filenames, **renaming is the only way to bust `app.js`/`styles.css` caches** — or rely on Cloud Run serving a fresh image and accept stale clients.
+- **cloudbuild.yaml** — creates the Artifact Registry repo if missing, builds, pushes `:$SHORT_SHA`, deploys to Cloud Run service `deep-dive-mandelbrot` in `europe-west1`, unauthenticated, port 8080.
+
+## Gotchas
+
+- **`.gitignore` excludes `*.png`, `*.webp`, `*.json`, and `Cargo.lock`.** The PNG favicons and `apple-touch-icon.png` in `web/` exist on disk but are **untracked** — a fresh clone won't have them. `.dockerignore` also strips `**/*.png`, so deployed images ship without them either. If icons matter, they need explicit `!` exceptions in both files.
+- `sets/` and `output/` are gitignored (frames live on GCS). `sets/` locally contains stale copies including `seahorse_valley (Copy)` and `elephant_valley`.
+- Generated frames aren't reproducible cheaply — a full deep run at 2560x1440 takes a long time in the DBig path. Prefer `l_1280x720 --from N --to N` when verifying a rendering change.
+
+## Git Workflow
+
+- `main` for production/PRs, `development` for active work.

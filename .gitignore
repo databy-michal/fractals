@@ -33,6 +33,9 @@ rust-toolchain.toml.bak
 # Cloud-served sets (big files)
 sets/
 
+# Dev-only symlink: web/frames -> ../output/sets
+web/frames
+
 # Local generation outputs (if you keep these around)
 tiles_*/
 **/tiles_*/
