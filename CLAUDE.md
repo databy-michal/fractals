@@ -101,24 +101,48 @@ One IIFE, no modules. The whole thing is a single `state` object plus `updateVie
 
 - **Zoom illusion**: two stacked `<img>` elements. `virtualPos` is a float frame position; the integer part selects the pair `(base, base+1)`, the fraction `f` drives `scale(2^f)` on the current image and `scale(2^(f-1))` on the next, with a cos/sin opacity cross-fade. All input methods (wheel, arrow keys, +/-, pinch, hold-to-zoom buttons) do nothing but move `virtualPos` and call `updateView()`.
 - **"Don't outrun network"**: if the next base's images aren't decoded yet, `updateView` pins `virtualPos` at the edge of the current frame (0.98 forward / 0.02 backward) instead of jumping. This is why zooming stalls rather than flashing blanks.
-- **Preload**: sliding window `-2..+10` around the current base, `Map` cache capped at `MAX_CACHE_ENTRIES` (90), warmed via `requestIdleCallback`. `state.ready` tracks *decoded* images (`img.decode()`), which is what `isReadyForBase` gates on.
+- **Preload** — two layers, both funnelled through `preload()` so dedup, `state.ready` bookkeeping, and the local→GCS fallback apply to each:
+  - **Sliding window** (`warmAround`): `-2..+10` around the current base, warmed via `requestIdleCallback`. Still there, and still what gives a frame you're actually zooming toward priority over the bulk queue.
+  - **Full-set prefetch** (`startPrefetch`): downloads *everything* in the background — the active set first (forward from the current position through the loop wrap, so the frames behind you come last), then the other sets in `SET_ORDER` order, same variant only. Concurrency `PREFETCH_CONCURRENCY` (4), invalidated by bumping `prefetchToken` (same pattern as `swapToken`), re-armed from `applyVariant`. Skipped entirely on saveData/2g (`prefetchDisabled`), which preserves the old data-saver behavior.
+  - Prefetching warms the browser's image/HTTP cache; decoded bitmaps are **not** pinned (a whole variant would be GBs of RAM). `state.ready` tracks decoded images, which is what `isReadyForBase` gates on. The immutable `Cache-Control` on the GCS objects is what makes the re-fetch on decode free — without it this whole design regresses to re-downloading.
+  - `MAX_CACHE_ENTRIES` is **200**: it must exceed 3 sets × 57 URLs of one variant, or the prefetch evicts what it just fetched.
+  - The cache is **no longer wiped on set switches** — cache keys are full URLs (set + variant), so entries stay valid — only on a variant change (`variantChanged` in `applyVariant`). This is precisely what makes a prefetched set switch instantly.
+- **Loading UX** (`refreshLoadingGate` / `updateLoadingUi`) — a *quick-start gate*, not a full-set block: 57 frames is 48–196 MB depending on variant, far too much to wait on.
+  - `#loader` overlay (spinner + `n/57` counter) stays up until play-order frames `0..GATE_AHEAD` (10) from the current position are decoded — a few MB. It is `pointer-events: none` and purely cosmetic: input still just moves `virtualPos`, and the existing outrun clamp does the real gating.
+  - `GATE_TIMEOUT_MS` (12 s) failsafe hides it regardless, with a `console.warn` — a broken remote must never trap the user behind a spinner.
+  - After the gate, `#prefetch-chip` (above the HUD) shows the same counter until the *active* set completes; the other sets prefetch silently. Switching to an already-prefetched set shows no overlay at all, since `gatePassed()` is true synchronously.
+  - Strings go through `t("ui", "loaderLoading")`; the counter is appended at runtime.
 - **Variant selection** (`chooseVariantKey`): orientation from viewport aspect → filter variants → smallest one whose width ≥ stage width × DPR (capped 3). `navigator.connection` saveData or 2g forces the smallest. Re-evaluated on resize/orientationchange; a variant change wipes the cache.
-- **Set switching**: arrow keys (desktop, info panel closed), horizontal swipe (portrait only), or the `.loc-item` menu. `swapToken` invalidates in-flight image loads across switches.
-- **Info window**: `.info-step` sections in index.html, navigated with ←/→; the last "next" closes it. Auto-opens once per tab via `sessionStorage`. The step counter element is `#info-step` (a span), distinct from the `.info-step` sections — easy to confuse.
-  - **Desktop (>720px)**: behaves like an OS window — drag by title bar, resize by the corner grip, minimize (docks as a chip bottom-left), maximize (also dbl-click the title bar). *Non-modal*: no backdrop, wheel/buttons still zoom the fractal outside the window. Geometry lives in inline styles (set by `ensureFreeGeometry`), so position/size survive close/reopen within a page load; `.minimized`/`.maximized` are `!important` state classes layered over it, `minimizedRestoreCss` stashes geometry across minimize.
-  - **Mobile (≤720px, `MOBILE_LAYOUT_MQ`)**: fixed modal sheet with backdrop; drag/resize/maximize disabled. `isModalInfoOpen()` is the input gate — the sheet blocks fractal input, the floating window doesn't.
-- **Czech typesetting**: `applyCzechTypography()` binds single-letter prepositions/conjunctions (k s v z o u a i) to the next word with U+00A0 at init (ČSN 01 6910), skipping `code/kbd/.katex` and raw-TeX text nodes. `lang="cs"` on `<html>` enables Czech `hyphens: auto`. The reading measure sits on `.info-step` (not its children) so serif headings and body text share a left edge — `ch` is font-relative.
+- **Set switching**: arrow keys (desktop, no window open), horizontal swipe (portrait only), or the `.loc-item` menu. `swapToken` invalidates in-flight image loads across switches.
+- **Windows** (`createWindowController` in app.js): *two* floating windows share one controller factory — the info window (`#info-*`) and the About window (`#about-*`, opened by the portrait launcher `#btn-about`, fixed right-center in `#aboutbar`). Markup carries shared `win-*` classes (`win-panel/backdrop/card/header/controls/content/resize`), which is what styles.css targets; the `#info-*`/`#about-*` ids are only for JS handles and per-window overrides. Per-instance closure state: `dragState`, `resizeState`. (There is no minimize — it was removed; only maximize/close remain.)
+  - **Desktop (>720px)**: OS-window behavior — drag by title bar, resize by the corner grip, maximize (also dbl-click the title bar). *Non-modal*: no backdrop, wheel/buttons still zoom the fractal outside the windows. Geometry lives in inline styles (`ensureFreeGeometry`), surviving close/reopen within a page load; `.maximized` is an `!important` state class layered over it.
+  - **Z-order**: `pointerdown` on a card (capture) and `open()` bump the panel's inline `z-index` from a module counter (`topZ`, starts at the CSS base 60). `topOpenWindow()` picks the Escape target — topmost open window; Esc-Esc closes both.
+  - **Mobile (≤720px, `MOBILE_LAYOUT_MQ`)**: fixed modal sheets with backdrops; drag/resize/maximize disabled. The sheet geometry in styles §14 is `!important` so it beats stale desktop inline geometry when the viewport shrinks without a reload (e.g. DevTools device emulation) — don't remove that. `anyModalWindowOpen()` is the input gate — sheets block fractal input, floating windows don't. The topmost sheet's own backdrop covers the lower window; backdrop tap closes its own (topmost) window.
+  - The `height=""` attribute on `<img>` maps to a UA presentational hint that defeats CSS `aspect-ratio` — `.about-portrait` needs its explicit `height: auto` (already there; keep it).
+- **Info window content**: `.info-step` sections in index.html, navigated with ←/→; the last "next" closes it. Auto-opens once per tab via `sessionStorage` (the About window never auto-opens). The step counter element is `#info-step` (a span), distinct from the `.info-step` sections — easy to confuse. Step nav and `#info-nav` are info-only; the About window body is `.about-body` (portrait + bio, `data-i18n="about-window"`).
+- **Czech typesetting**: `applyCzechTypography()` binds single-letter prepositions/conjunctions (k s v z o u a i) to the next word with U+00A0 at init (ČSN 01 6910), skipping `code/kbd/.katex` and raw-TeX text nodes. `lang="cs"` on `<html>` enables Czech `hyphens: auto`. The reading measure sits on `.info-step`/`.about-body` (not their children) so serif headings and body text share a left edge — `ch` is font-relative.
 - **Language switching** (`applyLanguage` in app.js): CZ/EN chip top-right (`#lang-menu`; drops below the location menu under 560px). Czech is the *source* language — info-step markup lives in index.html (sections keyed by `data-i18n`), runtime chrome strings in `CS_UI`. English lives in `web/i18n.js` (`window.PF_I18N.en`); any `null`/missing key falls back to Czech, so a partial translation never breaks the page. **As of 2026-08-03 all EN values are `null` — the structure is wired but nothing is translated.** Switching swaps section `innerHTML` from a pre-KaTeX snapshot (`csStepHtml`), re-runs KaTeX (`renderInfoMath`), reapplies Czech typography (cs only), sets `<html lang>`, and persists to `localStorage` (`pf2026_lang`). Runtime strings go through `t("ui", key)` — don't hardcode new UI text, add a key.
 
 Frame URL: `{FRAME_BASE}/{set}/{variant}/frame_XXXXX.webp` — see the dev/prod table above for `FRAME_BASE`.
 
-⚠️ As of 2026-08-02 the GCS bucket returns **403** for frame requests (no longer public), so the *production* path is currently broken and prod shows a blank stage. Local dev is unaffected. Fixing prod means restoring public read on `gs://mandelbrot-set-by-michal-filipek`, or serving frames from somewhere else.
+⚠️ As of 2026-08-02 the GCS bucket returns **403** for frame requests (no longer public), so the *production* path is broken until these are run (one-time):
+
+```bash
+gcloud storage buckets add-iam-policy-binding gs://mandelbrot-set-by-michal-filipek \
+  --member=allUsers --role=roles/storage.objectViewer
+
+gcloud storage objects update --recursive \
+  "gs://mandelbrot-set-by-michal-filipek/sets/**" \
+  --cache-control="public, max-age=31536000, immutable"
+```
+
+The Cache-Control step matters: frames are immutable once rendered, and the viewer's full-set prefetch relies on repeat visits hitting the browser disk cache instead of re-downloading tens of MB. `script,sh` sets the same header on future uploads. Verify with `curl -sI …/frame_00000.webp` → expect `200` + that header.
 
 The `VARIANTS` array, `FILE_PREFIX`/`FILE_DIGITS`/`FILE_EXT`, and the set names in `SETS`/`SET_ORDER` are hand-duplicated from the Rust config. There's no codegen — change one side, change the other.
 
 ### Frontend (`web/index.html`, `web/styles.css`)
 
-Czech-language content (`lang="cs"`). KaTeX 0.16.27 and IBM Plex load from CDNs (jsdelivr / Google Fonts) — the page is not offline-capable. `styles.css` is organized into 13 numbered sections (tokens → base → stage → chrome → info window → states → responsive); design tokens live in `:root`, accent color is the palette orange `#f28c1f`. All interactive controls are real `<button>` elements (Enter/Space come free — don't add keydown handlers for them).
+Czech-language content (`lang="cs"`). KaTeX 0.16.27 and IBM Plex load from CDNs (jsdelivr / Google Fonts) — the page is not offline-capable. `styles.css` is organized into 15 numbered sections (tokens → base → stage → chrome → windows → states → responsive → loader), indexed in the header comment — keep that index in sync and append rather than renumber; design tokens live in `:root`, accent color is the palette orange `#f28c1f`. All interactive controls are real `<button>` elements (Enter/Space come free — don't add keydown handlers for them).
 
 ### Infrastructure
 
@@ -129,6 +153,7 @@ Czech-language content (`lang="cs"`). KaTeX 0.16.27 and IBM Plex load from CDNs 
 ## Gotchas
 
 - **`.gitignore` excludes `*.png`, `*.webp`, `*.json`, and `Cargo.lock`.** The PNG favicons and `apple-touch-icon.png` in `web/` exist on disk but are **untracked** — a fresh clone won't have them. `.dockerignore` also strips `**/*.png`, so deployed images ship without them either. If icons matter, they need explicit `!` exceptions in both files.
+- **The About portrait `web/databy_michal.jpg` is a `.jpg` on purpose.** Both `.gitignore` and `.dockerignore` blanket-strip `*.png`/`*.webp`/`*.avif`, so converting it to a "better" format would silently drop it from the repo *and* the deployed image, 404-ing the About window and its launcher. Keep it JPEG, or add `!` exceptions to both files first.
 - `sets/` and `output/` are gitignored (frames live on GCS). `sets/` locally contains stale copies including `seahorse_valley (Copy)` and `elephant_valley`.
 - Generated frames aren't reproducible cheaply — a full deep run at 2560x1440 takes a long time in the DBig path. Prefer `l_1280x720 --from N --to N` when verifying a rendering change.
 

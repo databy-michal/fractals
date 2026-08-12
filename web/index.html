@@ -89,6 +89,13 @@
         <div class="reticle-line reticle-h"></div>
         <div class="reticle-line reticle-v"></div>
     </div>
+
+    <!-- Loading overlay — hides once the first frames are decoded (quick-start
+         gate in app.js). Czech source text; app.js keeps it in sync via i18n. -->
+    <div id="loader" class="visible" role="status" aria-live="polite">
+        <div class="loader-ring" aria-hidden="true"></div>
+        <span id="loader-text">Načítám snímky…</span>
+    </div>
 </div>
 
 <div id="topbar" aria-label="Location menu">
@@ -106,18 +113,17 @@
     </div>
 </div>
 
-<div id="info-panel" aria-hidden="true">
-    <div id="info-backdrop"></div>
-    <div id="info-card" role="dialog" aria-label="Information panel">
-        <div id="info-header">
-            <div id="info-title"><span class="dot"></span>PF 2026</div>
-            <div id="info-controls">
-                <button type="button" id="info-min" aria-label="Minimalizovat" title="Minimalizovat">–</button>
-                <button type="button" id="info-max" aria-label="Maximalizovat" title="Maximalizovat">□</button>
-                <button type="button" id="info-close" aria-label="Zavřít" title="Zavřít (Esc)">×</button>
+<div id="info-panel" class="win-panel" aria-hidden="true">
+    <div id="info-backdrop" class="win-backdrop"></div>
+    <div id="info-card" class="win-card" role="dialog" aria-label="Information panel">
+        <div id="info-header" class="win-header">
+            <div id="info-title" class="win-title"><span class="dot"></span>PF 2026</div>
+            <div id="info-controls" class="win-controls">
+                <button type="button" id="info-max" class="win-max" aria-label="Maximalizovat" title="Maximalizovat">□</button>
+                <button type="button" id="info-close" class="win-close" aria-label="Zavřít" title="Zavřít (Esc)">×</button>
             </div>
         </div>
-        <div id="info-content">
+        <div id="info-content" class="win-content">
             <!-- STEP 1 -->
             <section class="info-step active" data-step="0" data-i18n="step-pf">
                 <h2>Pour féliciter 2026</h2>
@@ -196,7 +202,41 @@
                 <button class="info-nav-btn" id="info-next" type="button" aria-label="Next">→</button>
             </div>
         </div>
-        <div id="info-resize" aria-hidden="true"></div>
+        <div id="info-resize" class="win-resize" aria-hidden="true"></div>
+    </div>
+</div>
+
+<!-- About window ("O mně") — same chrome as the info window, no step nav -->
+<div id="about-panel" class="win-panel" aria-hidden="true">
+    <div id="about-backdrop" class="win-backdrop"></div>
+    <div id="about-card" class="win-card" role="dialog" aria-label="O mně">
+        <div id="about-header" class="win-header">
+            <div class="win-title"><span class="dot"></span><span id="about-title-text">O mně</span></div>
+            <div class="win-controls">
+                <button type="button" id="about-max" class="win-max" aria-label="Maximalizovat" title="Maximalizovat">□</button>
+                <button type="button" id="about-close" class="win-close" aria-label="Zavřít" title="Zavřít (Esc)">×</button>
+            </div>
+        </div>
+        <div id="about-content" class="win-content">
+            <section class="about-body" data-i18n="about-window">
+                <img class="about-portrait" src="databy_michal.jpg" alt="Michal Filípek"
+                     width="1765" height="1765" loading="lazy" decoding="async">
+                <h3>Michal Filípek</h3>
+
+                <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod
+                   tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim
+                   veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea
+                   commodo consequat.</p>
+
+                <p>Duis aute irure dolor in reprehenderit in voluptate velit esse cillum
+                   dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non
+                   proident, sunt in culpa qui officia deserunt mollit anim id est laborum.</p>
+
+                <p class="muted">Sed ut perspiciatis unde omnis iste natus error sit
+                   voluptatem accusantium doloremque laudantium, totam rem aperiam.</p>
+            </section>
+        </div>
+        <div id="about-resize" class="win-resize" aria-hidden="true"></div>
     </div>
 </div>
 
@@ -209,6 +249,20 @@
     </div>
 </div>
 
+<!-- About launcher (portrait miniature, right edge) -->
+<div id="aboutbar" aria-label="O mně">
+    <button type="button" id="btn-about" title="O mně" aria-haspopup="dialog">
+        <span class="about-label" aria-hidden="true">Michal Filípek</span>
+        <span class="about-avatar">
+            <img src="databy_michal.jpg" alt="Michal Filípek" width="1765" height="1765"
+                 loading="lazy" decoding="async">
+        </span>
+    </button>
+</div>
+
+
+<!-- Background prefetch progress ("Načítám snímky… 34/57"), sits above the HUD -->
+<div id="prefetch-chip" aria-live="polite"></div>
 
 <div id="hud" aria-label="Zoom progress">
     <div class="pill">

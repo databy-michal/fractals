@@ -8,12 +8,14 @@
    5. Top bar (location menu)
    6. Language switcher (top-right)
    7. Action bar (zoom / info)
-   8. HUD progress
-   9. Info window — chrome (header, controls, resize grip)
-   10. Info window — content typography
-   11. Info window — footer navigation
-   12. Info window — states (dragging, minimized, maximized)
-   13. Responsive (mobile sheet mode)
+   8. About launcher (portrait miniature, right edge)
+   9. HUD progress
+   10. Windows — shared chrome (header, controls, resize grip)
+   11. Windows — content typography
+   12. Info window — footer navigation
+   13. Windows — states (dragging, maximized) + About specifics
+   14. Responsive (mobile sheet mode)
+   15. Loader & prefetch chip
    ========================================================================== */
 
 /* =========================
@@ -308,7 +310,89 @@ button{
 #btn-info{ font-size: 13px; line-height: 1; }
 
 /* =========================
-   8. HUD progress
+   8. About launcher (portrait miniature, right edge)
+   ========================= */
+#aboutbar{
+    position: fixed;
+    right: calc(16px + env(safe-area-inset-right, 0px));
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 46;
+    pointer-events: none;
+}
+
+#btn-about{
+    pointer-events: auto;
+    position: relative;
+    display: block;
+    border-radius: var(--radius-chip);
+}
+#btn-about:focus-visible{ outline: 2px solid rgba(255,255,255,0.30); outline-offset: 3px; }
+
+.about-avatar{
+    display: block;
+    width: 48px;
+    height: 48px;
+    border-radius: var(--radius-chip);
+    overflow: hidden;
+    border: 1px solid var(--chip-border);
+    background: var(--chip-bg);
+    box-shadow: 0 4px 18px rgba(0,0,0,0.45);
+    transition: transform 140ms ease, border-color 140ms ease;
+}
+.about-avatar img{
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    -webkit-user-drag: none;
+}
+#btn-about:hover .about-avatar,
+#btn-about:focus-visible .about-avatar{
+    transform: scale(1.08);
+    border-color: var(--accent-faint);
+}
+
+/* Name pill sliding out to the left of the avatar */
+.about-label{
+    position: absolute;
+    right: calc(100% + 10px);
+    top: 50%;
+    transform: translateY(-50%) translateX(6px);
+    opacity: 0;
+    pointer-events: none;
+    white-space: nowrap;
+
+    padding: 8px 12px;
+    border-radius: var(--radius-chip);
+    border: 1px solid var(--chip-border);
+    background: var(--chip-bg);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+
+    color: var(--ink-mid);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+
+    transition: opacity 140ms ease, transform 140ms ease;
+}
+#btn-about:hover .about-label,
+#btn-about:focus-visible .about-label{
+    opacity: 1;
+    transform: translateY(-50%) translateX(0);
+}
+
+@media (max-width: 420px){
+    .about-avatar{ width: 40px; height: 40px; }
+}
+@media (prefers-reduced-motion: reduce){
+    .about-avatar, .about-label{ transition: none; }
+}
+
+/* =========================
+   9. HUD progress
    ========================= */
 #hud{
     position: fixed;
@@ -353,19 +437,19 @@ button{
 }
 
 /* =========================
-   9. Info window — chrome
+   10. Windows — shared chrome (info + about)
    ========================= */
-#info-panel{
+.win-panel{
     position: fixed;
     inset: 0;
     z-index: 60;
     display: none;
     pointer-events: none; /* clicks pass through to the fractal around the window */
 }
-#info-panel.open{ display: block; }
+.win-panel.open{ display: block; }
 
 /* Backdrop only exists in mobile sheet mode (see §13) */
-#info-backdrop{
+.win-backdrop{
     position: absolute;
     inset: 0;
     background: rgba(0,0,0,0.45);
@@ -374,9 +458,8 @@ button{
     pointer-events: auto;
     display: none;
 }
-#info-panel.min #info-backdrop{ display: none; }
 
-#info-card{
+.win-card{
     position: absolute;
     left: 50%;
     top: 50%;
@@ -400,7 +483,7 @@ button{
 }
 
 /* Subtle grain */
-#info-card::before{
+.win-card::before{
     content: "";
     position: absolute;
     inset: 0;
@@ -417,7 +500,7 @@ button{
 }
 
 /* Title bar — doubles as the drag handle on desktop */
-#info-header{
+.win-header{
     flex: 0 0 auto;
     display: flex;
     align-items: center;
@@ -433,7 +516,7 @@ button{
     user-select: none;
 }
 
-#info-title{
+.win-title{
     color: var(--ink);
     font-size: 13px;
     letter-spacing: 0.2px;
@@ -442,7 +525,7 @@ button{
     gap: 10px;
     white-space: nowrap;
 }
-#info-title .dot{
+.win-title .dot{
     width: 8px;
     height: 8px;
     border-radius: var(--radius-chip);
@@ -450,12 +533,12 @@ button{
     box-shadow: 0 0 0 2px rgba(0,0,0,0.30);
 }
 
-#info-controls{
+.win-controls{
     display: flex;
     align-items: center;
     gap: 6px;
 }
-#info-controls button{
+.win-controls button{
     width: 32px;
     height: 32px;
     border-radius: var(--radius-ctl);
@@ -468,13 +551,13 @@ button{
     line-height: 1;
     user-select: none;
 }
-#info-controls button:hover{ background: rgba(255,255,255,0.12); }
-#info-controls button:active{ transform: scale(0.97); }
-#info-controls button:focus-visible{ outline: 2px solid rgba(255,255,255,0.30); outline-offset: 2px; }
-#info-close:hover{ background: rgba(255,96,96,0.22); }
+.win-controls button:hover{ background: rgba(255,255,255,0.12); }
+.win-controls button:active{ transform: scale(0.97); }
+.win-controls button:focus-visible{ outline: 2px solid rgba(255,255,255,0.30); outline-offset: 2px; }
+.win-close:hover{ background: rgba(255,96,96,0.22); }
 
 /* Resize grip (bottom-right corner) */
-#info-resize{
+.win-resize{
     position: absolute;
     right: 3px;
     bottom: 3px;
@@ -491,12 +574,12 @@ button{
     clip-path: polygon(100% 0, 100% 100%, 0 100%);
     border-bottom-right-radius: calc(var(--radius-win) - 4px);
 }
-#info-resize:hover{ opacity: 1; }
+.win-resize:hover{ opacity: 1; }
 
 /* =========================
-   10. Info window — content typography
+   11. Windows — content typography
    ========================= */
-#info-content{
+.win-content{
     flex: 1 1 auto;
     min-height: 0;   /* lets a flex child actually scroll */
     overflow: auto;
@@ -511,25 +594,26 @@ button{
     scrollbar-width: thin;
     scrollbar-color: rgba(255,255,255,0.25) transparent;
 }
-#info-content::-webkit-scrollbar{ width: 10px; }
-#info-content::-webkit-scrollbar-thumb{
+.win-content::-webkit-scrollbar{ width: 10px; }
+.win-content::-webkit-scrollbar-thumb{
     background: rgba(255,255,255,0.18);
     border-radius: var(--radius-chip);
     border: 3px solid transparent;
     background-clip: content-box;
 }
-#info-content::-webkit-scrollbar-track{ background: transparent; }
+.win-content::-webkit-scrollbar-track{ background: transparent; }
 
 /* One reading column, book-like. The measure sits on the section (16px
    context) so headings and body text share the same left edge — putting it
    on the children would center each at its own font-relative ch width. */
-.info-step{
+.info-step,
+.about-body{
     max-width: var(--measure);
     margin-left: auto;
     margin-right: auto;
 }
 
-#info-content h2{
+.win-content h2{
     font-family: var(--font-serif);
     font-weight: 700;
     font-size: clamp(26px, 3.2vw, 36px);
@@ -542,14 +626,14 @@ button{
 }
 
 /* Lead paragraph under the headline */
-#info-content h2 + p{
+.win-content h2 + p{
     font-size: 17.5px;
     line-height: 1.62;
     color: var(--ink-mid);
     margin-bottom: 14px;
 }
 
-#info-content h3{
+.win-content h3{
     font-family: var(--font-serif);
     font-weight: 700;
     font-size: clamp(19px, 1.6vw, 24px);
@@ -561,7 +645,7 @@ button{
     color: rgba(255,255,255,0.95);
     position: relative;
 }
-#info-content h3::before{
+.win-content h3::before{
     content: "";
     position: absolute;
     left: 0;
@@ -575,29 +659,29 @@ button{
     );
 }
 
-#info-content p{
+.win-content p{
     color: var(--ink-mid);
     margin: 0 auto 12px;
     hyphens: auto;
     text-wrap: pretty;
 }
 
-#info-content .muted{ color: var(--ink-faint); }
-#info-content .tip{ margin-top: 14px; }
+.win-content .muted{ color: var(--ink-faint); }
+.win-content .tip{ margin-top: 14px; }
 
-#info-content ul{
+.win-content ul{
     margin: 10px auto 16px;
     padding-left: 18px;
 }
-#info-content li{
+.win-content li{
     margin: 8px 0;
     color: var(--ink-mid);
     hyphens: auto;
 }
-#info-content li::marker{ color: var(--accent-soft); }
+.win-content li::marker{ color: var(--accent-soft); }
 
 /* Keys and inline code */
-#info-content kbd{
+.win-content kbd{
     font-family: var(--font-mono);
     font-size: 0.85em;
     background: rgba(255,255,255,0.08);
@@ -608,7 +692,7 @@ button{
     color: var(--ink);
     white-space: nowrap;
 }
-#info-content code{
+.win-content code{
     font-family: var(--font-mono);
     font-size: 0.92em;
     background: rgba(255,255,255,0.08);
@@ -618,7 +702,7 @@ button{
     color: var(--ink);
 }
 
-#info-content blockquote{
+.win-content blockquote{
     margin: 16px auto;
     padding: 12px 14px;
     border-left: 3px solid var(--accent-faint);
@@ -628,8 +712,8 @@ button{
 }
 
 /* Links — editorial, no blue */
-#info-content a,
-#info-content a:visited{
+.win-content a,
+.win-content a:visited{
     color: rgba(255,255,255,0.90);
     text-decoration: underline;
     text-decoration-color: var(--accent-faint);
@@ -639,25 +723,25 @@ button{
     padding: 0 2px;
     transition: background 140ms ease, color 140ms ease, text-decoration-color 140ms ease;
 }
-#info-content a:hover{
+.win-content a:hover{
     color: rgba(255,255,255,0.98);
     background: rgba(255,255,255,0.07);
     text-decoration-color: var(--accent-soft);
 }
-#info-content a:active{ background: rgba(255,255,255,0.10); }
-#info-content a:focus-visible{
+.win-content a:active{ background: rgba(255,255,255,0.10); }
+.win-content a:focus-visible{
     outline: 2px solid rgba(255,255,255,0.28);
     outline-offset: 3px;
 }
 
 /* Math */
-#info-content .katex-display{
+.win-content .katex-display{
     overflow-x: auto;
     overflow-y: hidden;
     padding: 6px 0;
     margin: 14px 0;
 }
-#info-content .katex{ font-size: 1.06em; }
+.win-content .katex{ font-size: 1.06em; }
 
 /* Story steps: one at a time */
 .info-step{ display: none; }
@@ -674,7 +758,7 @@ button{
 }
 
 /* =========================
-   11. Info window — footer navigation
+   12. Info window — footer navigation
    ========================= */
 #info-nav{
     flex: 0 0 auto;
@@ -730,15 +814,15 @@ button{
 }
 
 /* =========================
-   12. Info window — states
+   13. Windows — states + About specifics
    ========================= */
-#info-card.dragging{
+.win-card.dragging{
     user-select: none;
     cursor: grabbing;
 }
-#info-card.dragging #info-header{ cursor: grabbing; }
+.win-card.dragging .win-header{ cursor: grabbing; }
 
-#info-card.maximized{
+.win-card.maximized{
     left: 12px !important;
     top: 12px !important;
     transform: none !important;
@@ -747,49 +831,53 @@ button{
     max-height: none !important;
 }
 
-#info-card.minimized{
-    left: 16px !important;
-    right: auto !important;
-    top: auto !important;
-    bottom: calc(16px + env(safe-area-inset-bottom, 0px)) !important;
-    transform: none !important;
-    width: min(300px, calc(100vw - 32px)) !important;
-    height: auto !important;
-    max-height: none !important;
-    border-radius: 14px;
+/* About window specifics */
+#about-card{
+    width: min(520px, calc(100vw - 48px));
+    max-height: min(70dvh, 640px);
 }
-#info-card.minimized #info-content,
-#info-card.minimized #info-nav,
-#info-card.minimized #info-resize,
-#info-card.minimized #info-max{ display: none; }
-#info-card.minimized #info-header{
-    border-bottom: none;
-    cursor: pointer;
+.about-portrait{
+    display: block;
+    width: min(180px, 55%);
+    height: auto; /* the height="" attribute would otherwise defeat aspect-ratio */
+    aspect-ratio: 1;
+    object-fit: cover;
+    border-radius: var(--radius-chip);
+    margin: 6px auto 18px;
+    border: 1px solid var(--win-border);
+    box-shadow: 0 0 0 2px rgba(0,0,0,0.30), 0 12px 40px rgba(0,0,0,0.45);
 }
 
 /* =========================
-   13. Responsive — mobile sheet mode
+   14. Responsive — mobile sheet mode
    (below 720px the window becomes a fixed sheet: no drag/resize/maximize)
    ========================= */
 @media (max-width: 720px){
-    #info-backdrop{ display: block; }
+    .win-backdrop{ display: block; }
 
-    #info-card{
-        left: 12px;
-        right: 12px;
-        top: calc(12px + env(safe-area-inset-top, 0px));
-        bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-        transform: none;
-        width: auto;
-        height: auto;
-        max-height: none;
+    /* !important: the sheet must also beat inline px geometry left over
+       from desktop drag/resize (ensureFreeGeometry) when the viewport
+       shrinks under 720px — e.g. DevTools device emulation — otherwise
+       the card can sit entirely offscreen. Importance also out-ranks the
+       #about-card ID sizing, so no per-window override is needed here.
+       (.maximized still wins on shared properties, but its geometry is
+       the same full-viewport sheet.) */
+    .win-card{
+        left: 12px !important;
+        right: 12px !important;
+        top: calc(12px + env(safe-area-inset-top, 0px)) !important;
+        bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+        transform: none !important;
+        width: auto !important;
+        height: auto !important;
+        max-height: none !important;
     }
 
-    #info-header{ cursor: default; }
-    #info-max, #info-resize{ display: none; }
+    .win-header{ cursor: default; }
+    .win-max, .win-resize{ display: none; }
     .desktop-only{ display: none !important; }
 
-    #info-content{ padding: 18px 16px; }
+    .win-content{ padding: 18px 16px; }
 
     #info-nav{ padding: 9px 10px calc(9px + env(safe-area-inset-bottom, 0px)); }
     .info-nav-btn{ width: 38px; height: 34px; }
@@ -802,4 +890,79 @@ button{
         top: 70px;
         right: 12px;
     }
+}
+
+/* =========================
+   15. Loader & prefetch chip
+   ========================= */
+
+/* Quick-start overlay over the stage: spinner + frame counter, shown until
+   the first GATE_AHEAD frames are decoded (app.js). Cosmetic only — it never
+   blocks input, the outrun clamp does the actual gating. */
+#loader{
+    position: absolute;
+    inset: 0;
+    z-index: 6; /* above image layers + reticle (5), below all fixed chrome */
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+
+    background: rgba(0,0,0,0.55);
+    color: var(--ink-mid);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 260ms ease;
+}
+#loader.visible{ opacity: 1; }
+
+.loader-ring{
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 3px solid var(--accent-faint);
+    border-top-color: var(--accent);
+    animation: loaderSpin 900ms linear infinite;
+}
+@keyframes loaderSpin{
+    to{ transform: rotate(360deg); }
+}
+
+/* Background prefetch counter — floats just above the HUD progress pill. */
+#prefetch-chip{
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 56px;
+    z-index: 20;
+
+    padding: 6px 12px;
+    border-radius: var(--radius-chip);
+    border: 1px solid var(--chip-border);
+    background: var(--chip-bg);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+
+    color: var(--ink-muted);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    white-space: nowrap;
+
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 260ms ease;
+}
+#prefetch-chip.visible{ opacity: 1; }
+
+@media (prefers-reduced-motion: reduce){
+    #loader, #prefetch-chip{ transition: none; }
+    .loader-ring{ animation-duration: 1600ms; }
 }
