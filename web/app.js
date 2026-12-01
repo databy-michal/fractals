@@ -1465,6 +1465,9 @@
 
         // Loader / prefetch chip texts (no-op before the first configureSet).
         updateLoadingUi();
+
+        // The About markup was just replaced — re-sync the reset-layout button.
+        if (window.PF_WIDGETS) window.PF_WIDGETS.refreshResetButton();
     }
 
     langItems.forEach((item) => {

@@ -5,10 +5,10 @@
    2. Base / resets
    3. Stage & image layers
    4. Reticle overlay
-   5. Top bar (location menu)
-   6. Language switcher (top-right)
-   7. Action bar (zoom / info)
-   8. About launcher (portrait miniature, right edge)
+   5. Control widgets — shared chrome
+   6. Widget default positions (desktop)
+   7. (merged into 5/6)
+   8. About launcher (portrait miniature)
    9. HUD progress
    10. Windows — shared chrome (header, controls, resize grip)
    11. Windows — content typography
@@ -16,6 +16,7 @@
    13. Windows — states (dragging, maximized) + About specifics
    14. Responsive (mobile sheet mode)
    15. Loader & prefetch chip
+   16. Widgets — mobile layout, lifted state, snap guides
    ========================================================================== */
 
 /* =========================
@@ -55,6 +56,16 @@
     --radius-win: 16px;
     --radius-ctl: 10px;
     --radius-chip: 999px;
+    --radius-sm: 6px;
+
+    /* Control widgets (§5, §16) — one size system for every floating control:
+       48 = 36 item + 2×5 padding + 2×1 border. */
+    --ctl-h: 48px;
+    --ctl-item: 36px;
+    --ctl-pad: 5px;
+    --ctl-gap: 4px;
+    --ctl-font: 11px;
+    --edge: 16px;     /* viewport inset for widgets; 12px in mobile layout (§16) */
 
     /* Reading measure inside the info window */
     --measure: 62ch;
@@ -160,27 +171,27 @@ button{
 }
 
 /* =========================
-   5. Top bar (location menu)
+   5. Control widgets — shared chrome
+   (every floating control is a [data-widget]; sizes from §1 --ctl-*;
+    hold-to-move lives in widgets.js, its states in §16)
    ========================= */
-#topbar{
+[data-widget]{
     position: fixed;
-    top: 16px;
-    left: 16px;
-    right: 16px;
-    z-index: 45;
-    pointer-events: none;
+    z-index: 46;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none; /* iOS long-press "Save image" on the avatar */
+    touch-action: none;
+    transition: scale 140ms ease, box-shadow 140ms ease;
+}
+
+#location-menu,
+#lang-menu,
+#action-menu{
     display: flex;
     align-items: center;
-    justify-content: center;
-}
-
-#location-menu{
-    pointer-events: auto;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-
-    padding: 8px 10px;
+    gap: var(--ctl-gap);
+    padding: var(--ctl-pad);
     border-radius: var(--radius-chip);
     border: 1px solid var(--chip-border);
     background: var(--chip-bg);
@@ -189,141 +200,78 @@ button{
     -webkit-backdrop-filter: blur(8px);
 
     font-family: var(--font-mono);
+    font-size: var(--ctl-font);
     letter-spacing: 1.2px;
     text-transform: uppercase;
-    font-size: 12px;
-    user-select: none;
 }
 
-.loc-item{
+.loc-item,
+.lang-item,
+.action-item{
+    height: var(--ctl-item);
+    min-width: var(--ctl-item);
+    padding: 0 12px;
+    display: grid;
+    place-items: center;
     border: 1px solid transparent;
-    padding: 8px 10px;
     border-radius: var(--radius-chip);
     color: rgba(255,255,255,0.82);
-    transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
-}
-.loc-item:hover{ background: var(--chip-hover); }
-.loc-item:active{ transform: scale(0.98); }
-.loc-item:focus-visible{ outline: 2px solid rgba(255,255,255,0.30); outline-offset: 2px; }
-.loc-item.active{
-    background: var(--chip-active);
-    border-color: rgba(255,255,255,0.18);
-    color: var(--ink);
-}
-
-/* =========================
-   6. Language switcher (top-right)
-   ========================= */
-#langbar{
-    position: fixed;
-    top: 16px;
-    right: calc(16px + env(safe-area-inset-right, 0px));
-    z-index: 47;
-    pointer-events: none;
-}
-
-#lang-menu{
-    pointer-events: auto;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-
-    padding: 6px;
-    border-radius: var(--radius-chip);
-    border: 1px solid var(--chip-border);
-    background: var(--chip-bg);
-    color: var(--ink-mid);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-
-    font-family: var(--font-mono);
-    letter-spacing: 1.2px;
-    text-transform: uppercase;
-    font-size: 11px;
-    user-select: none;
-}
-
-.lang-item{
-    border: 1px solid transparent;
-    padding: 6px 9px;
-    border-radius: var(--radius-chip);
-    color: rgba(255,255,255,0.72);
+    white-space: nowrap;
     transition: background 120ms ease, border-color 120ms ease,
                 color 120ms ease, transform 120ms ease;
 }
-.lang-item:hover{ background: var(--chip-hover); }
-.lang-item:active{ transform: scale(0.98); }
-.lang-item:focus-visible{ outline: 2px solid rgba(255,255,255,0.30); outline-offset: 2px; }
+/* Square items */
+.lang-item,
+.action-item{ width: var(--ctl-item); padding: 0; }
+
+.loc-item:hover, .lang-item:hover, .action-item:hover{ background: var(--chip-hover); }
+.loc-item:active, .lang-item:active, .action-item:active{ transform: scale(0.98); }
+.loc-item:focus-visible, .lang-item:focus-visible, .action-item:focus-visible{
+    outline: 2px solid rgba(255,255,255,0.30);
+    outline-offset: 2px;
+}
+.loc-item.active,
 .lang-item.active{
     background: var(--chip-active);
     border-color: rgba(255,255,255,0.18);
     color: var(--ink);
 }
 
-/* =========================
-   7. Action bar (zoom / info)
-   ========================= */
-#actionbar{
-    position: fixed;
-    left: calc(16px + env(safe-area-inset-left, 0px));
-    top: 50%;
-    transform: translateY(-50%);
-    z-index: 46;
-    pointer-events: none;
-}
-
-#action-menu{
-    pointer-events: auto;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-
-    padding: 8px;
-    border-radius: var(--radius-chip);
-    border: 1px solid var(--chip-border);
-    background: var(--chip-bg);
-    color: var(--ink-mid);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-
-    font-family: var(--font-mono);
-    font-size: 12px;
-    user-select: none;
-}
-
-.action-item{
-    width: 40px;
-    height: 40px;
-    border-radius: var(--radius-chip);
-    border: 1px solid transparent;
-    display: grid;
-    place-items: center;
-    color: rgba(255,255,255,0.90);
-    transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
-}
-.action-item:hover{ background: var(--chip-hover); }
-.action-item:active{ transform: scale(0.98); }
-.action-item:focus-visible{ outline: 2px solid rgba(255,255,255,0.30); outline-offset: 2px; }
-
-#btn-in, #btn-out{ font-size: 18px; line-height: 1; }
-#btn-info{ font-size: 13px; line-height: 1; }
+.action-item{ color: rgba(255,255,255,0.90); }
+#btn-in, #btn-out{ font-size: 18px; line-height: 1; letter-spacing: 0; }
+#btn-info{ font-size: 13px; line-height: 1; letter-spacing: 0; text-transform: none; }
 
 /* =========================
-   8. About launcher (portrait miniature, right edge)
+   6. Widget default positions — desktop
+   (mobile overrides in §16; a moved widget gets inline left/top from widgets.js)
    ========================= */
-#aboutbar{
-    position: fixed;
-    right: calc(16px + env(safe-area-inset-right, 0px));
-    top: 50%;
-    transform: translateY(-50%);
-    z-index: 46;
-    pointer-events: none;
+#location-menu{
+    top: calc(var(--edge) + env(safe-area-inset-top, 0px));
+    left: 50%;
+    transform: translateX(-50%);
 }
-
+#lang-menu{
+    top: calc(var(--edge) + env(safe-area-inset-top, 0px));
+    right: calc(var(--edge) + var(--ctl-h) + 8px + env(safe-area-inset-right, 0px));
+}
 #btn-about{
-    pointer-events: auto;
-    position: relative;
+    top: calc(var(--edge) + env(safe-area-inset-top, 0px));
+    right: calc(var(--edge) + env(safe-area-inset-right, 0px));
+}
+#action-menu{
+    flex-direction: column;
+    right: calc(var(--edge) + env(safe-area-inset-right, 0px));
+    bottom: calc(var(--edge) + env(safe-area-inset-bottom, 0px));
+}
+
+/* =========================
+   7. (merged into §5/§6 — number kept so later sections don't renumber)
+   ========================= */
+
+/* =========================
+   8. About launcher (portrait miniature)
+   ========================= */
+#btn-about{
     display: block;
     border-radius: var(--radius-chip);
 }
@@ -331,8 +279,8 @@ button{
 
 .about-avatar{
     display: block;
-    width: 48px;
-    height: 48px;
+    width: var(--ctl-h);
+    height: var(--ctl-h);
     border-radius: var(--radius-chip);
     overflow: hidden;
     border: 1px solid var(--chip-border);
@@ -384,9 +332,6 @@ button{
     transform: translateY(-50%) translateX(0);
 }
 
-@media (max-width: 420px){
-    .about-avatar{ width: 40px; height: 40px; }
-}
 @media (prefers-reduced-motion: reduce){
     .about-avatar, .about-label{ transition: none; }
 }
@@ -669,7 +614,6 @@ button{
 .win-content .muted{ color: var(--ink-faint); }
 .win-content .tip{ margin-top: 14px; }
 
-    margin: 0 -2px;
 .win-content ul{
     margin: 10px auto 16px;
     padding-left: 18px;
@@ -683,6 +627,62 @@ button{
 
 /* Keys and inline code */
 .win-content kbd{
+    font-family: var(--font-mono);
+    font-size: 0.85em;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.16);
+    border-bottom-width: 2px;
+    padding: 2px 7px;
+    border-radius: var(--radius-sm);
+    color: var(--ink);
+    white-space: nowrap;
+}
+.win-content code{
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.12);
+    padding: 2px 7px;
+    border-radius: var(--radius-sm);
+    color: var(--ink);
+}
+
+.win-content blockquote{
+    margin: 16px auto;
+    padding: 12px 14px;
+    border-left: 3px solid var(--accent-faint);
+    background: rgba(255,255,255,0.06);
+    border-radius: var(--radius-ctl);
+    color: var(--ink-mid);
+}
+
+/* Links — editorial, no blue */
+.win-content a,
+.win-content a:visited{
+    color: rgba(255,255,255,0.90);
+    text-decoration: underline;
+    text-decoration-color: var(--accent-faint);
+    text-underline-offset: 3px;
+    text-decoration-thickness: 1px;
+    border-radius: var(--radius-sm);
+    /* The padding gives the hover pill breathing room; the matching negative
+       margin keeps it out of the layout, so adjacent punctuation still hugs
+       the text ("Michal Filípek." not "Michal Filípek ."). */
+    padding: 0 2px;
+    margin: 0 -2px;
+    transition: background 140ms ease, color 140ms ease, text-decoration-color 140ms ease;
+}
+.win-content a:hover{
+    color: rgba(255,255,255,0.98);
+    background: rgba(255,255,255,0.07);
+    text-decoration-color: var(--accent-soft);
+}
+.win-content a:active{ background: rgba(255,255,255,0.10); }
+.win-content a:focus-visible{
+    outline: 2px solid rgba(255,255,255,0.28);
+    outline-offset: 3px;
+}
+
 /* A real <button> that reads as an inline link — it opens a window rather
    than navigating, so it must not be an <a>. Matches the link styling above. */
 .win-content .link-inline{
@@ -697,7 +697,7 @@ button{
     text-decoration-color: var(--accent-faint);
     text-underline-offset: 3px;
     text-decoration-thickness: 1px;
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     transition: background 140ms ease, color 140ms ease, text-decoration-color 140ms ease;
 }
 .win-content .link-inline:hover{
@@ -707,61 +707,6 @@ button{
 }
 .win-content .link-inline:active{ background: rgba(255,255,255,0.10); }
 .win-content .link-inline:focus-visible{
-    outline: 2px solid rgba(255,255,255,0.28);
-    outline-offset: 3px;
-}
-
-    font-family: var(--font-mono);
-    font-size: 0.85em;
-    background: rgba(255,255,255,0.08);
-    border: 1px solid rgba(255,255,255,0.16);
-    border-bottom-width: 2px;
-    padding: 2px 7px;
-    border-radius: 6px;
-    /* The padding gives the hover pill breathing room; the matching negative
-       margin keeps it out of the layout, so adjacent punctuation still hugs
-       the text ("Michal Filípek." not "Michal Filípek ."). */
-    color: var(--ink);
-    white-space: nowrap;
-}
-.win-content code{
-    font-family: var(--font-mono);
-    font-size: 0.92em;
-    background: rgba(255,255,255,0.08);
-    border: 1px solid rgba(255,255,255,0.12);
-    padding: 2px 7px;
-    border-radius: 6px;
-    color: var(--ink);
-}
-
-.win-content blockquote{
-    margin: 16px auto;
-    padding: 12px 14px;
-    border-left: 3px solid var(--accent-faint);
-    background: rgba(255,255,255,0.06);
-    border-radius: 10px;
-    color: var(--ink-mid);
-}
-
-/* Links — editorial, no blue */
-.win-content a,
-.win-content a:visited{
-    color: rgba(255,255,255,0.90);
-    text-decoration: underline;
-    text-decoration-color: var(--accent-faint);
-    text-underline-offset: 3px;
-    text-decoration-thickness: 1px;
-    border-radius: 6px;
-    padding: 0 2px;
-    transition: background 140ms ease, color 140ms ease, text-decoration-color 140ms ease;
-}
-.win-content a:hover{
-    color: rgba(255,255,255,0.98);
-    background: rgba(255,255,255,0.07);
-    text-decoration-color: var(--accent-soft);
-}
-.win-content a:active{ background: rgba(255,255,255,0.10); }
-.win-content a:focus-visible{
     outline: 2px solid rgba(255,255,255,0.28);
     outline-offset: 3px;
 }
@@ -825,30 +770,6 @@ button{
     place-items: center;
     user-select: none;
     transition: background 120ms ease, transform 120ms ease, opacity 120ms ease;
-/* Motto — a pull quote under the name. Inherits the accent bar, background
-   and padding from `.win-content blockquote` (§11); only the voice changes. */
-.about-body .motto{
-    font-family: var(--font-serif);
-    font-size: 1.06em;
-    line-height: 1.5;
-    font-style: italic;
-    text-wrap: pretty;
-    color: rgba(255,255,255,0.92);
-}
-
-/* Link row at the foot of the bio. Selectors carry an extra element/class
-   over `.win-content ul` / `.win-content li` (§11) so the list reset wins. */
-.win-content ul.about-links{
-    list-style: none;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 14px;
-    margin: 20px auto 4px;
-    padding: 16px 0 0;
-    border-top: 1px solid var(--win-border);
-}
-.win-content .about-links li{ margin: 0; }
-
 }
 .info-nav-btn:hover{ background: rgba(255,255,255,0.12); }
 .info-nav-btn:active{ transform: scale(0.98); }
@@ -904,6 +825,30 @@ button{
     box-shadow: 0 0 0 2px rgba(0,0,0,0.30), 0 12px 40px rgba(0,0,0,0.45);
 }
 
+/* Motto — a pull quote under the name. Inherits the accent bar, background
+   and padding from `.win-content blockquote` (§11); only the voice changes. */
+.about-body .motto{
+    font-family: var(--font-serif);
+    font-size: 1.06em;
+    line-height: 1.5;
+    font-style: italic;
+    text-wrap: pretty;
+    color: rgba(255,255,255,0.92);
+}
+
+/* Link row at the foot of the bio. Selectors carry an extra element/class
+   over `.win-content ul` / `.win-content li` (§11) so the list reset wins. */
+.win-content ul.about-links{
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    margin: 20px auto 4px;
+    padding: 16px 0 0;
+    border-top: 1px solid var(--win-border);
+}
+.win-content .about-links li{ margin: 0; }
+
 /* =========================
    14. Responsive — mobile sheet mode
    (below 720px the window becomes a fixed sheet: no drag/resize/maximize)
@@ -939,14 +884,6 @@ button{
     .info-nav-btn{ width: 38px; height: 34px; }
 }
 
-/* Below this the centered location menu and the corner language switcher
-   would collide — drop the switcher one row down, tucked under the menu. */
-@media (max-width: 560px){
-    #langbar{
-        top: 70px;
-        right: 12px;
-    }
-}
 
 /* =========================
    15. Loader & prefetch chip
@@ -1021,4 +958,98 @@ button{
 @media (prefers-reduced-motion: reduce){
     #loader, #prefetch-chip{ transition: none; }
     .loader-ring{ animation-duration: 1600ms; }
+}
+
+/* =========================
+   16. Widgets — mobile layout, lifted state, snap guides
+   Mobile layout query is shared with widgets.js (LAYOUT_MOBILE_MQ) —
+   change both together. Not the same as the ≤720px window-sheet query (§14).
+   ========================= */
+@media (max-width: 720px), (max-height: 500px){
+    :root{ --edge: 12px; }
+
+    /* Left column: avatar above a vertical CZ/EN */
+    #lang-menu{
+        flex-direction: column;
+        top: auto;
+        right: auto;
+        left: calc(var(--edge) + env(safe-area-inset-left, 0px));
+        bottom: calc(var(--edge) + env(safe-area-inset-bottom, 0px));
+    }
+    #btn-about{
+        top: auto;
+        right: auto;
+        left: calc(var(--edge) + env(safe-area-inset-left, 0px));
+        /* sit 8px above the lang column: 2 items + gap + padding + border */
+        bottom: calc(var(--edge) + env(safe-area-inset-bottom, 0px)
+                     + 2 * var(--ctl-item) + var(--ctl-gap) + 2 * var(--ctl-pad) + 2px + 8px);
+    }
+
+    /* Keep the HUD clear of both side columns */
+    .hud-progress{ width: min(260px, 40vw); }
+}
+
+/* Name label is a hover affordance only */
+@media (hover: none){
+    .about-label{ display: none; }
+}
+
+/* Avatar in the left half → label slides out to the right (set by widgets.js) */
+#btn-about[data-label-side="right"] .about-label{
+    right: auto;
+    left: calc(100% + 10px);
+    transform: translateY(-50%) translateX(-6px);
+}
+#btn-about[data-label-side="right"]:hover .about-label,
+#btn-about[data-label-side="right"]:focus-visible .about-label{
+    transform: translateY(-50%) translateX(0);
+}
+
+/* Lifted (being dragged) */
+[data-widget].widget-lifted{
+    z-index: 55;
+    scale: 1.06;
+    cursor: grabbing;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.55);
+}
+html.widgets-dragging,
+html.widgets-dragging *{ cursor: grabbing !important; }
+
+/* Snap guides — the box itself is the snap area (widgets.js measures it) */
+#widget-guides{
+    position: fixed;
+    top: calc(var(--edge) + env(safe-area-inset-top, 0px));
+    right: calc(var(--edge) + env(safe-area-inset-right, 0px));
+    bottom: calc(var(--edge) + env(safe-area-inset-bottom, 0px));
+    left: calc(var(--edge) + env(safe-area-inset-left, 0px));
+    z-index: 54;
+    pointer-events: none;
+    opacity: 0;            /* never display:none — it must keep its geometry */
+    transition: opacity 140ms ease;
+}
+html.widgets-dragging #widget-guides{ opacity: 1; }
+
+#widget-guides i{
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    margin: -4px 0 0 -4px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.35);
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.35);
+    transition: background 120ms ease, scale 120ms ease;
+}
+#widget-guides i.near{ background: var(--accent); scale: 1.5; }
+#widget-guides [data-anchor="tl"]{ left: 0;    top: 0; }
+#widget-guides [data-anchor="tc"]{ left: 50%;  top: 0; }
+#widget-guides [data-anchor="tr"]{ left: 100%; top: 0; }
+#widget-guides [data-anchor="ml"]{ left: 0;    top: 50%; }
+#widget-guides [data-anchor="mr"]{ left: 100%; top: 50%; }
+#widget-guides [data-anchor="bl"]{ left: 0;    top: 100%; }
+#widget-guides [data-anchor="bc"]{ left: 50%;  top: 100%; }
+#widget-guides [data-anchor="br"]{ left: 100%; top: 100%; }
+
+@media (prefers-reduced-motion: reduce){
+    [data-widget], #widget-guides, #widget-guides i{ transition: none; }
+    [data-widget].widget-lifted{ scale: none; }
 }

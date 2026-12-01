@@ -39,11 +39,12 @@ window.PF_I18N = {
                     <li><kbd>←</kbd> / <kbd>→</kbd> – Switch between the individual views of the Mandelbrot set fractal – with the arrow keys or a sideways swipe.</li>
                     <li><kbd>+</kbd> / <kbd>−</kbd> – Zoom the view in and keep zooming continuously. With the up and down keys, the wheel or a gesture.</li>
                     <li><kbd>i</kbd> – Show or hide the help panel.</li>
+                    <li>You can move the controls – press and hold, then drag them anywhere.</li>
                     <li><kbd>Esc</kbd> – Hide this panel.</li>
                 </ul>
                 <p class="muted desktop-only">
                     The panel behaves like a window: drag it by the title bar, resize it with the grip
-                    in the bottom-right corner, minimize it with the <kbd>–</kbd> button.
+                    in the bottom-right corner, maximize it by double-clicking the title bar.
                 </p>
             `,
 
@@ -110,6 +111,7 @@ window.PF_I18N = {
                     <li><a href="https://www.linkedin.com/in/michal-filipek/" target="_blank" rel="noopener">LinkedIn</a></li>
                     <li><a href="https://github.com/databy-michal" target="_blank" rel="noopener">GitHub</a></li>
                     <li><a href="https://www.databy.io/?utm_source=social&utm_medium=social&utm_campaign=pf2026michal" target="_blank" rel="noopener">databy.io</a></li>
+                    <li hidden><button type="button" class="link-inline" data-reset-layout>Reset layout</button></li>
                 </ul>
             `,
         },
