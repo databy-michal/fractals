@@ -67,7 +67,9 @@ Pozn.: existující `MOBILE_LAYOUT_MQ` (≤720px, režim oken) zůstává beze z
 Samostatný soubor ve stylu `i18n.js`: IIFE, vystavuje `window.PF_WIDGETS = { reset, hasCustomLayout }`. Načítá se `defer` **před** `app.js`. Na `app.js` nezávisí.
 
 ### Markup
-Kořenové elementy widgetů (`#topbar > #location-menu`, `#lang-menu`, `#btn-about`, `#action-menu`) dostanou `data-widget="loc|lang|about|zoom"`. Widgetem se stává přímo tento element (ne celoplošný wrapper — wrappery `#topbar`, `#langbar`, `#aboutbar`, `#actionbar` zůstávají jako výchozí pozicování s `pointer-events: none`; po přesunu dostane widget `position: fixed` + `left/top` inline).
+Kořenové elementy widgetů (`#location-menu`, `#lang-menu`, `#btn-about`, `#action-menu`) dostanou `data-widget="loc|lang|about|zoom"`. **Wrappery `#topbar`, `#langbar`, `#aboutbar`, `#actionbar` se odstraní** — widget je sám `position: fixed` s výchozí pozicí v CSS. (Důvod: `#actionbar`/`#aboutbar` mají `transform`, a `position: fixed` uvnitř transformovaného předka se počítá vůči předkovi, ne viewportu.) Atributy `aria-label` z wrapperů přejdou na widgety. Selektory v `app.js` používají id vnitřních prvků, ne wrapperů — ověřit při implementaci.
+
+Výchozí CSS smí centrovat přes `transform` (např. `loc`: `left: 50%; transform: translateX(-50%)`). Umístěný widget dostane inline `left/top` + `transform: none`. Tažení používá samostatné CSS vlastnosti `translate` (posun) a `scale` (zvednutí), které se s `transform` nepřou.
 `#btn-in`, `#btn-out` mají `data-no-drag` (podržení = plynulý zoom, beze změny).
 
 ### Gesto (Pointer Events, shodně myš i dotyk)
@@ -76,7 +78,7 @@ Kořenové elementy widgetů (`#topbar > #location-menu`, `#lang-menu`, `#btn-ab
 3. Po 400 ms → **zvednutí**: třída `.widget-lifted` (scale 1.06, výraznější stín, `cursor: grabbing`, z-index 55), `navigator.vibrate?.(10)`, `setPointerCapture`. Widget sleduje ukazatel přes `transform: translate(...)`.
 4. `pointerup` → výpočet cílové pozice (přichycení / kolize, viz níže), uložení. Následující `click` na widgetu se potlačí (jednorázový capture listener), aby puštění CZ nepřeplo jazyk ani neotevřelo About/Info.
 5. `Escape` během tažení → animovaný návrat na původní místo.
-6. Dokud je otevřené modální okno (mobilní sheet), gesto se nespouští — sheet widgety stejně překrývá; kontrola přes `document.querySelector(".win-panel.open")` + `LAYOUT`/`(max-width:720px)` match.
+6. Dokud je otevřené modální okno (mobilní sheet), gesto se nespouští — sheet widgety stejně překrývá; kontrola: `matchMedia("(max-width: 720px)").matches && document.querySelector(".win-panel.open")`.
 
 Zabezpečení dotyku na widgetech: `touch-action: none`, `-webkit-touch-callout: none`, `user-select: none`, `contextmenu` → `preventDefault()` (jinak iOS při podržení avataru nabídne „Uložit obrázek“).
 
