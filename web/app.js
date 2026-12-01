@@ -790,6 +790,15 @@
     if (btnInfo) btnInfo.addEventListener("click", toggleInfo);
     if (btnAbout) btnAbout.addEventListener("click", () => aboutWin.toggle());
 
+    // The name in the info story opens the About window — or just raises it if
+    // it is already open, since open() bumps the panel's z-index. Delegated on
+    // the container because applyLanguage() replaces the step markup wholesale.
+    if (infoContent) {
+        infoContent.addEventListener("click", (e) => {
+            if (e.target.closest("[data-open-about]")) aboutWin.open();
+        });
+    }
+
     if (infoPrev) infoPrev.addEventListener("click", prevInfoStep);
     if (infoNext) infoNext.addEventListener("click", nextInfoStep);
 

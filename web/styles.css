@@ -669,6 +669,7 @@ button{
 .win-content .muted{ color: var(--ink-faint); }
 .win-content .tip{ margin-top: 14px; }
 
+    margin: 0 -2px;
 .win-content ul{
     margin: 10px auto 16px;
     padding-left: 18px;
@@ -682,6 +683,34 @@ button{
 
 /* Keys and inline code */
 .win-content kbd{
+/* A real <button> that reads as an inline link — it opens a window rather
+   than navigating, so it must not be an <a>. Matches the link styling above. */
+.win-content .link-inline{
+    font: inherit;
+    color: rgba(255,255,255,0.90);
+    background: none;
+    border: 0;
+    padding: 0 2px;
+    margin: 0 -2px; /* see .win-content a — hover pill without a layout gap */
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-color: var(--accent-faint);
+    text-underline-offset: 3px;
+    text-decoration-thickness: 1px;
+    border-radius: 6px;
+    transition: background 140ms ease, color 140ms ease, text-decoration-color 140ms ease;
+}
+.win-content .link-inline:hover{
+    color: rgba(255,255,255,0.98);
+    background: rgba(255,255,255,0.07);
+    text-decoration-color: var(--accent-soft);
+}
+.win-content .link-inline:active{ background: rgba(255,255,255,0.10); }
+.win-content .link-inline:focus-visible{
+    outline: 2px solid rgba(255,255,255,0.28);
+    outline-offset: 3px;
+}
+
     font-family: var(--font-mono);
     font-size: 0.85em;
     background: rgba(255,255,255,0.08);
@@ -689,6 +718,9 @@ button{
     border-bottom-width: 2px;
     padding: 2px 7px;
     border-radius: 6px;
+    /* The padding gives the hover pill breathing room; the matching negative
+       margin keeps it out of the layout, so adjacent punctuation still hugs
+       the text ("Michal Filípek." not "Michal Filípek ."). */
     color: var(--ink);
     white-space: nowrap;
 }
@@ -793,6 +825,30 @@ button{
     place-items: center;
     user-select: none;
     transition: background 120ms ease, transform 120ms ease, opacity 120ms ease;
+/* Motto — a pull quote under the name. Inherits the accent bar, background
+   and padding from `.win-content blockquote` (§11); only the voice changes. */
+.about-body .motto{
+    font-family: var(--font-serif);
+    font-size: 1.06em;
+    line-height: 1.5;
+    font-style: italic;
+    text-wrap: pretty;
+    color: rgba(255,255,255,0.92);
+}
+
+/* Link row at the foot of the bio. Selectors carry an extra element/class
+   over `.win-content ul` / `.win-content li` (§11) so the list reset wins. */
+.win-content ul.about-links{
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    margin: 20px auto 4px;
+    padding: 16px 0 0;
+    border-top: 1px solid var(--win-border);
+}
+.win-content .about-links li{ margin: 0; }
+
 }
 .info-nav-btn:hover{ background: rgba(255,255,255,0.12); }
 .info-nav-btn:active{ transform: scale(0.98); }

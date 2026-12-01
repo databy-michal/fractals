@@ -49,10 +49,14 @@
           integrity="sha384-Pu5+C18nP5dwykLJOhd2U4Xen7rjScHN/qusop27hdd2drI+lL5KvX7YntvT8yew"
           crossorigin="anonymous">
 
-    <link rel="stylesheet" href="styles.css" />
+    <!-- ?v= is the cache buster. index.html is served no-store while JS/CSS are
+         immutable for a year, so a returning visitor would otherwise pair new
+         markup with stale scripts. Bump ASSET_VER on every app.js/styles.css/
+         i18n.js change that the markup depends on. -->
+    <link rel="stylesheet" href="styles.css?v=3" />
 
-    <script defer src="i18n.js"></script>
-    <script defer src="app.js"></script>
+    <script defer src="i18n.js?v=3"></script>
+    <script defer src="app.js?v=3"></script>
 
     <script defer
             src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/katex.min.js"
@@ -183,11 +187,11 @@
             <section class="info-step" data-step="4" data-i18n="step-about">
                 <h3>O mně</h3>
                 <p>
-                    Jmenuju se <a href="https://www.linkedin.com/in/michal-filipek/">Michal Filípek</a>. Jsem chaoticky dobrý a ruce mám špinavé od dat.
-                    Posledních 5 let v
-                    <a href="https://www.databy.io/?utm_source=social&utm_medium=social&utm_campaign=pf2026michal" target="_blank" rel="noopener">
-                        databy.io
-                    </a>.
+                    Jmenuju se <button type="button" class="link-inline" data-open-about
+                        aria-haspopup="dialog">Michal Filípek</button>. Jsem chaoticky dobrý a ruce mám špinavé od dat.
+                    Posledních 5 let v <a
+                        href="https://www.databy.io/?utm_source=social&utm_medium=social&utm_campaign=pf2026michal"
+                        target="_blank" rel="noopener">databy.io</a>.
                 </p>
             </section>
         </div>
@@ -221,6 +225,9 @@
             <section class="about-body" data-i18n="about-window">
                 <img class="about-portrait" src="databy_michal.jpg" alt="Michal Filípek"
                      width="1765" height="1765" loading="lazy" decoding="async">
+                <blockquote class="motto">Raději než bych disolvoval entropicky, iteruji
+                   v infinitních bifurkacích chaoticky.</blockquote>
+
                 <h3>Michal Filípek</h3>
 
                 <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod
@@ -232,6 +239,12 @@
                    dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non
                    proident, sunt in culpa qui officia deserunt mollit anim id est laborum.</p>
 
+
+                <ul class="about-links">
+                    <li><a href="https://www.linkedin.com/in/michal-filipek/" target="_blank" rel="noopener">LinkedIn</a></li>
+                    <li><a href="https://github.com/databy-michal" target="_blank" rel="noopener">GitHub</a></li>
+                    <li><a href="https://www.databy.io/?utm_source=social&utm_medium=social&utm_campaign=pf2026michal" target="_blank" rel="noopener">databy.io</a></li>
+                </ul>
                 <p class="muted">Sed ut perspiciatis unde omnis iste natus error sit
                    voluptatem accusantium doloremque laudantium, totam rem aperiam.</p>
             </section>
