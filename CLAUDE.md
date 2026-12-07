@@ -57,14 +57,14 @@ The symlink is required because the dev server's root is `web/`, which can't rea
 ### Generate + upload one variant
 ```bash
 cd generator/scripts
-BUCKET="mandelbrot-set-by-michal-filipek" bash 'script,sh' l_2560x1440 --upload
+BUCKET="fractals-516614-frames" bash 'script,sh' l_2560x1440 --upload
 ```
 (The comma in the filename is not a typo.) The script has `seahorse_valley` **hardcoded** in its output and destination paths — edit `OUT_DIR`/`DEST` when working on a different set, or the upload lands in the wrong place.
 
 ### Deploy
 ```bash
 docker build -t pf2026 . && docker run -p 8080:8080 pf2026
-gcloud builds submit --config=cloudbuild.yaml   # → Artifact Registry → Cloud Run (europe-west1)
+gcloud builds submit --config=cloudbuild.yaml --configuration=fractals   # → Artifact Registry → Cloud Run (europe-west1), project fractals-516614
 ```
 
 ## Architecture
@@ -126,18 +126,9 @@ One IIFE, no modules. The whole thing is a single `state` object plus `updateVie
 
 Frame URL: `{FRAME_BASE}/{set}/{variant}/frame_XXXXX.webp` — see the dev/prod table above for `FRAME_BASE`.
 
-⚠️ As of 2026-08-02 the GCS bucket returns **403** for frame requests (no longer public), so the *production* path is broken until these are run (one-time):
+Frames (and the OG image under `meta/`) live in the **public-read bucket `gs://fractals-516614-frames`** (europe-west1) in GCP project **`fractals-516614`**, owned by Michal's personal Google account (not the databy work account). (Until 2026-12 they were in `mandelbrot-set-by-michal-filipek`, which went private — 403 — and isn't reachable from that account; it's no longer referenced.) Objects are uploaded with `Cache-Control: public, max-age=31536000, immutable`. Use the dedicated, non-active gcloud configuration so the work account stays the default: append `--configuration=fractals` to gcloud commands.
 
-```bash
-gcloud storage buckets add-iam-policy-binding gs://mandelbrot-set-by-michal-filipek \
-  --member=allUsers --role=roles/storage.objectViewer
-
-gcloud storage objects update --recursive \
-  "gs://mandelbrot-set-by-michal-filipek/sets/**" \
-  --cache-control="public, max-age=31536000, immutable"
-```
-
-The Cache-Control step matters: frames are immutable once rendered, and the viewer's full-set prefetch relies on repeat visits hitting the browser disk cache instead of re-downloading tens of MB. `script,sh` sets the same header on future uploads. Verify with `curl -sI …/frame_00000.webp` → expect `200` + that header.
+The immutable Cache-Control matters: frames are immutable once rendered, and the viewer's full-set prefetch relies on repeat visits hitting the browser disk cache instead of re-downloading tens of MB. `script,sh` sets the same header on future uploads. Verify with `curl -sI …/frame_00000.webp` → expect `200` + that header.
 
 The `VARIANTS` array, `FILE_PREFIX`/`FILE_DIGITS`/`FILE_EXT`, and the set names in `SETS`/`SET_ORDER` are hand-duplicated from the Rust config. There's no codegen — change one side, change the other.
 
@@ -150,7 +141,7 @@ Czech-language content (`lang="cs"`). KaTeX 0.16.27 and IBM Plex load from CDNs 
 - **Dockerfile** — `nginx:stable-alpine`, copies `web/` to the nginx root. No build stage.
 - **nginx.conf** — `index.html` and the manifest/favicon are cache-busting-friendly (`no-store` / 1h); everything else is `max-age=31536000, immutable`.
   - That pairing is a trap: a returning visitor gets **fresh markup with year-old scripts**, which silently half-breaks any change spanning HTML + JS/CSS (e.g. new markup whose event handler lives in a stale `app.js`). Symptom: a control renders but is unstyled and inert.
-  - Fixed by query-string versioning in index.html — `styles.css?v=N`, `i18n.js?v=N`, `widgets.js?v=N`, `app.js?v=N`. **Bump all four (`ASSET_VER`, currently `8`) whenever markup depends on a JS/CSS change.** The `location ~* \.(js|css|…)$` regex matches `$uri`, which excludes the query string, so versioned URLs still get the immutable header — each one is genuinely immutable.
+  - Fixed by query-string versioning in index.html — `styles.css?v=N`, `i18n.js?v=N`, `widgets.js?v=N`, `app.js?v=N`. **Bump all four (`ASSET_VER`, currently `9`) whenever markup depends on a JS/CSS change.** The `location ~* \.(js|css|…)$` regex matches `$uri`, which excludes the query string, so versioned URLs still get the immutable header — each one is genuinely immutable.
   - Locally the same trap appears when `http-server` runs **without `-c-1`** (it then sends `max-age=3600`); a `?v=` bump fixes the assets but `index.html` itself still needs one hard reload.
 - **cloudbuild.yaml** — creates the Artifact Registry repo if missing, builds, pushes `:$SHORT_SHA`, deploys to Cloud Run service `deep-dive-mandelbrot` in `europe-west1`, unauthenticated, port 8080.
 

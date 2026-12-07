@@ -16,7 +16,7 @@
     // -------------------------
     // CONFIG
     // -------------------------
-    const GCS_BUCKET = "mandelbrot-set-by-michal-filipek";
+    const GCS_BUCKET = "fractals-516614-frames";
     const REMOTE_BASE = `https://storage.googleapis.com/${GCS_BUCKET}/sets`;
 
     // web/frames is a symlink to ../output/sets, so locally generated frames are

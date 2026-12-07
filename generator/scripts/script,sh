@@ -9,7 +9,7 @@ set -euo pipefail
 #   ./gen_one.sh l_2560x1440
 #   ./gen_one.sh p_1080x1920 --main-only
 #   ./gen_one.sh l_1280x720 --from 0 --to 20 --main-only
-#   BUCKET="mandelbrot-set-by-michal-filipek" ./gen_one.sh l_1920x1080 --upload
+#   BUCKET="fractals-516614-frames" ./gen_one.sh l_1920x1080 --upload
 #
 # Notes:
 # - Runs from repo root OR from generator/ (it will cd as needed)
@@ -81,7 +81,7 @@ popd >/dev/null
 echo "✅ Generated: ${OUT_DIR}"
 
 if [[ "${UPLOAD}" == "true" ]]; then
-  : "${BUCKET:?ERROR: BUCKET env var not set. Example: BUCKET='mandelbrot-set-by-michal-filipek' $0 l_2560x1440 --upload}"
+  : "${BUCKET:?ERROR: BUCKET env var not set. Example: BUCKET='fractals-516614-frames' $0 l_2560x1440 --upload}"
 
   DEST="gs://${BUCKET}/sets/seahorse_valley/${VARIANT}"
 
