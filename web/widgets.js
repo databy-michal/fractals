@@ -10,6 +10,10 @@
    Positions persist per layout profile in localStorage; defaults live in
    CSS (styles.css §6/§16), so a widget without a saved position carries
    no inline geometry at all. Standalone: does not depend on app.js.
+
+   A widget may be [hidden] (the window dock while nothing is minimized):
+   it is skipped for placement and collisions; whoever shows it or changes
+   its size calls PF_WIDGETS.relayout() so it is re-placed from its anchor.
    ========================================================================== */
 (() => {
     "use strict";
@@ -154,7 +158,9 @@
     }
 
     function obstacles(except) {
-        const rects = widgets.filter((w) => w !== except).map((w) => w.getBoundingClientRect());
+        const rects = widgets
+            .filter((w) => w !== except && !w.hidden)
+            .map((w) => w.getBoundingClientRect());
         const hud = document.querySelector("#hud .pill");
         if (hud) rects.push(hud.getBoundingClientRect());
         return rects;
@@ -211,6 +217,7 @@
 
     function applyAll() {
         widgets.forEach((el) => {
+            if (el.hidden) return; // no size to place by; relayout() on show
             const entry = getEntry(el.dataset.widget);
             if (entry) placeFromEntry(el, entry);
             else clearPlacement(el);
@@ -457,5 +464,11 @@
 
     applyAll();
 
-    window.PF_WIDGETS = { reset, hasCustomLayout, refreshResetButton };
+    // A widget was shown or resized (dock items added/removed).
+    function relayout() {
+        if (g) return; // never yank a widget out from under a drag
+        applyAll();
+    }
+
+    window.PF_WIDGETS = { reset, relayout, hasCustomLayout, refreshResetButton };
 })();

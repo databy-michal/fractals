@@ -53,11 +53,11 @@
          immutable for a year, so a returning visitor would otherwise pair new
          markup with stale scripts. Bump ASSET_VER on every app.js/styles.css/
          i18n.js change that the markup depends on. -->
-    <link rel="stylesheet" href="styles.css?v=4" />
+    <link rel="stylesheet" href="styles.css?v=6" />
 
-    <script defer src="i18n.js?v=4"></script>
-    <script defer src="widgets.js?v=4"></script>
-    <script defer src="app.js?v=4"></script>
+    <script defer src="i18n.js?v=6"></script>
+    <script defer src="widgets.js?v=6"></script>
+    <script defer src="app.js?v=6"></script>
 
     <script defer
             src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/katex.min.js"
@@ -120,6 +120,7 @@
         <div id="info-header" class="win-header">
             <div id="info-title" class="win-title"><span class="dot"></span>PF 2026</div>
             <div id="info-controls" class="win-controls">
+                <button type="button" id="info-min" class="win-min" aria-label="Minimalizovat" title="Minimalizovat">–</button>
                 <button type="button" id="info-max" class="win-max" aria-label="Maximalizovat" title="Maximalizovat">□</button>
                 <button type="button" id="info-close" class="win-close" aria-label="Zavřít" title="Zavřít (Esc)">×</button>
             </div>
@@ -151,7 +152,7 @@
                 </ul>
                 <p class="muted desktop-only">
                     Panel se chová jako okno: přetáhni ho za horní lištu, změň velikost úchytem
-                    v pravém dolním rohu, maximalizuj dvojklikem na lištu.
+                    v pravém dolním rohu, minimalizuj tlačítkem <kbd>–</kbd> a maximalizuj dvojklikem na lištu.
                 </p>
             </section>
 
@@ -215,6 +216,7 @@
         <div id="about-header" class="win-header">
             <div class="win-title"><span class="dot"></span><span id="about-title-text">O mně</span></div>
             <div class="win-controls">
+                <button type="button" id="about-min" class="win-min" aria-label="Minimalizovat" title="Minimalizovat">–</button>
                 <button type="button" id="about-max" class="win-max" aria-label="Maximalizovat" title="Maximalizovat">□</button>
                 <button type="button" id="about-close" class="win-close" aria-label="Zavřít" title="Zavřít (Esc)">×</button>
             </div>
@@ -258,6 +260,9 @@
     <button type="button" id="btn-out" class="action-item" data-no-drag title="Zoom out (ArrowDown)">−</button>
     <button type="button" id="btn-info" class="action-item" title="Info (I)">i</button>
 </div>
+
+<!-- Window dock: one item per minimized window (filled by app.js) -->
+<div id="dock-menu" data-widget="dock" role="group" aria-label="Minimalizovaná okna / Minimized windows" hidden></div>
 
 <!-- About launcher (portrait miniature) -->
 <button type="button" id="btn-about" data-widget="about" title="O mně" aria-haspopup="dialog">

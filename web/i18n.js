@@ -44,7 +44,8 @@ window.PF_I18N = {
                 </ul>
                 <p class="muted desktop-only">
                     The panel behaves like a window: drag it by the title bar, resize it with the grip
-                    in the bottom-right corner, maximize it by double-clicking the title bar.
+                    in the bottom-right corner, minimize it with the <kbd>–</kbd> button and maximize it by
+                    double-clicking the title bar.
                 </p>
             `,
 
@@ -118,6 +119,8 @@ window.PF_I18N = {
 
         // Plain-text strings set from app.js (button titles / aria-labels).
         ui: {
+            minimize: "Minimize",           // cs: "Minimalizovat"
+            restore: "Restore",             // cs: "Obnovit"
             maximize: "Maximize",           // cs: "Maximalizovat"
             restoreSize: "Restore size",    // cs: "Obnovit velikost"
             close: "Close (Esc)",           // cs: "Zavřít (Esc)"

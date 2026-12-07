@@ -13,7 +13,7 @@
    10. Windows — shared chrome (header, controls, resize grip)
    11. Windows — content typography
    12. Info window — footer navigation
-   13. Windows — states (dragging, maximized) + About specifics
+   13. Windows — states (dragging, minimized, maximized) + About specifics
    14. Responsive (mobile sheet mode)
    15. Loader & prefetch chip
    16. Widgets — mobile layout, lifted state, snap guides
@@ -187,7 +187,8 @@ button{
 
 #location-menu,
 #lang-menu,
-#action-menu{
+#action-menu,
+#dock-menu{
     display: flex;
     align-items: center;
     gap: var(--ctl-gap);
@@ -207,7 +208,8 @@ button{
 
 .loc-item,
 .lang-item,
-.action-item{
+.action-item,
+.dock-item{
     height: var(--ctl-item);
     min-width: var(--ctl-item);
     padding: 0 12px;
@@ -224,9 +226,9 @@ button{
 .lang-item,
 .action-item{ width: var(--ctl-item); padding: 0; }
 
-.loc-item:hover, .lang-item:hover, .action-item:hover{ background: var(--chip-hover); }
-.loc-item:active, .lang-item:active, .action-item:active{ transform: scale(0.98); }
-.loc-item:focus-visible, .lang-item:focus-visible, .action-item:focus-visible{
+.loc-item:hover, .lang-item:hover, .action-item:hover, .dock-item:hover{ background: var(--chip-hover); }
+.loc-item:active, .lang-item:active, .action-item:active, .dock-item:active{ transform: scale(0.98); }
+.loc-item:focus-visible, .lang-item:focus-visible, .action-item:focus-visible, .dock-item:focus-visible{
     outline: 2px solid rgba(255,255,255,0.30);
     outline-offset: 2px;
 }
@@ -240,6 +242,26 @@ button{
 .action-item{ color: rgba(255,255,255,0.90); }
 #btn-in, #btn-out{ font-size: 18px; line-height: 1; letter-spacing: 0; }
 #btn-info{ font-size: 13px; line-height: 1; letter-spacing: 0; text-transform: none; }
+
+/* Window dock — one item per minimized window; hidden while empty.
+   ([hidden] must be restated: the pill rule above sets display:flex.) */
+#dock-menu[hidden]{ display: none; }
+.dock-item{
+    display: flex;
+    gap: 8px;
+    max-width: 200px;
+}
+.dock-item > span:last-child{
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.dock-item .dot{
+    flex: 0 0 auto;
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-chip);
+    background: var(--accent-soft);
+}
 
 /* =========================
    6. Widget default positions — desktop
@@ -261,6 +283,10 @@ button{
 #action-menu{
     flex-direction: column;
     right: calc(var(--edge) + env(safe-area-inset-right, 0px));
+    bottom: calc(var(--edge) + env(safe-area-inset-bottom, 0px));
+}
+#dock-menu{
+    left: calc(var(--edge) + env(safe-area-inset-left, 0px));
     bottom: calc(var(--edge) + env(safe-area-inset-bottom, 0px));
 }
 
@@ -799,6 +825,9 @@ button{
 }
 .win-card.dragging .win-header{ cursor: grabbing; }
 
+/* Minimized: the whole panel is hidden; its item lives in #dock-menu (§5). */
+.win-panel.minimized{ display: none; }
+
 .win-card.maximized{
     left: 12px !important;
     top: 12px !important;
@@ -875,7 +904,7 @@ button{
     }
 
     .win-header{ cursor: default; }
-    .win-max, .win-resize{ display: none; }
+    .win-min, .win-max, .win-resize{ display: none; }
     .desktop-only{ display: none !important; }
 
     .win-content{ padding: 18px 16px; }
@@ -983,6 +1012,14 @@ button{
         /* sit 8px above the lang column: 2 items + gap + padding + border */
         bottom: calc(var(--edge) + env(safe-area-inset-bottom, 0px)
                      + 2 * var(--ctl-item) + var(--ctl-gap) + 2 * var(--ctl-pad) + 2px + 8px);
+    }
+
+    /* Bottom-left belongs to the avatar + CZ/EN column here, so the window
+       dock (only reachable in short landscape — narrow viewports use sheets,
+       which can't minimize) defaults to the top-left corner. */
+    #dock-menu{
+        bottom: auto;
+        top: calc(var(--edge) + env(safe-area-inset-top, 0px));
     }
 
     /* Keep the HUD clear of both side columns */

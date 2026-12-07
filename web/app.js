@@ -120,6 +120,7 @@
     const infoBackdrop = document.getElementById("info-backdrop");
     const infoCard = document.getElementById("info-card");
     const infoHeader = document.getElementById("info-header");
+    const infoMin = document.getElementById("info-min");
     const infoMax = document.getElementById("info-max");
     const infoClose = document.getElementById("info-close");
     const infoResize = document.getElementById("info-resize");
@@ -130,6 +131,7 @@
     const aboutBackdrop = document.getElementById("about-backdrop");
     const aboutCard = document.getElementById("about-card");
     const aboutHeader = document.getElementById("about-header");
+    const aboutMin = document.getElementById("about-min");
     const aboutMax = document.getElementById("about-max");
     const aboutClose = document.getElementById("about-close");
     const aboutResize = document.getElementById("about-resize");
@@ -176,13 +178,15 @@
     }
 
     // Below this width the windows are fixed modal sheets;
-    // above it, they behave like floating OS windows (drag/resize/maximize).
+    // above it, they behave like floating OS windows (drag/resize/minimize/maximize).
     const MOBILE_LAYOUT_MQ = window.matchMedia("(max-width: 720px)");
     function isMobileLayout() {
         return MOBILE_LAYOUT_MQ.matches;
     }
+    // A minimized window is docked out of the way: it doesn't block keys or
+    // count as open for input gating.
     function anyWindowOpen() {
-        return windows.some((w) => w.isOpen());
+        return windows.some((w) => w.isActive());
     }
     // "Modal" = a sheet blocks fractal input. Floating windows don't.
     function anyModalWindowOpen() {
@@ -803,10 +807,15 @@
     if (infoNext) infoNext.addEventListener("click", nextInfoStep);
 
     // -------------------------
-    // Window manager: OS-like drag / resize / maximize, shared by
+    // Window manager: OS-like drag / resize / minimize / maximize, shared by
     // the info and about windows. Desktop only — on mobile each panel is a
     // fixed sheet (see styles §14). Geometry set here lives in inline styles,
     // so it survives close/reopen.
+    //
+    // Minimize hides the panel (geometry untouched) and adds an item to the
+    // #dock-menu widget — a regular [data-widget] pill, so it is movable and
+    // persisted by widgets.js like every other control. The dock is hidden
+    // while empty.
     // -------------------------
     let topZ = 60; // matches the .win-panel base z-index in styles.css
 
@@ -815,20 +824,55 @@
         if (win && win.panel) win.panel.style.zIndex = String(++topZ);
     }
 
-    // Topmost open window (Escape target).
+    // Topmost open, non-minimized window (Escape target).
     function topOpenWindow() {
-        const open = windows.filter((w) => w.isOpen());
+        const open = windows.filter((w) => w.isActive());
         if (!open.length) return null;
         const z = (w) => Number(w.panel.style.zIndex || 60);
         return open.reduce((a, b) => (z(b) >= z(a) ? b : a));
     }
 
-    function createWindowController({ panel, backdrop, card, header, btnMax, btnClose, resizeGrip, onOpen }) {
+    const dockMenu = document.getElementById("dock-menu");
+    // Minimized windows in docking order (left → right).
+    let dockOrder = [];
+
+    function layoutDock() {
+        dockOrder = dockOrder.filter((w) => w.isOpen() && w.isMinimized());
+        if (!dockMenu) return;
+        dockMenu.replaceChildren(...dockOrder.map((w) => w.dockItem));
+        dockMenu.hidden = dockOrder.length === 0;
+        // Its width just changed: re-place it from its saved anchor.
+        if (window.PF_WIDGETS) window.PF_WIDGETS.relayout();
+    }
+
+    function createWindowController({ panel, backdrop, card, header, btnMin, btnMax, btnClose, resizeGrip, onOpen }) {
         let dragState = null;
         let resizeState = null;
 
+        // Dock entry shown while minimized: accent dot + the window's title.
+        const titleEl = card && card.querySelector(".win-title");
+        const dockItem = document.createElement("button");
+        dockItem.type = "button";
+        dockItem.className = "dock-item";
+        const dockDot = document.createElement("span");
+        dockDot.className = "dot";
+        dockDot.setAttribute("aria-hidden", "true");
+        const dockLabel = document.createElement("span");
+        dockItem.append(dockDot, dockLabel);
+        dockItem.addEventListener("click", () => {
+            restore();
+            raise(api);
+        });
+
         function isOpen() {
             return !!(panel && panel.classList.contains("open"));
+        }
+        function isMinimized() {
+            return !!(panel && panel.classList.contains("minimized"));
+        }
+        // Open and not docked — what input gating and Escape care about.
+        function isActive() {
+            return isOpen() && !isMinimized();
         }
         function isMaximized() {
             return !!(card && card.classList.contains("maximized"));
@@ -836,6 +880,7 @@
 
         function open() {
             if (!panel) return;
+            if (isMinimized()) restore();
             panel.classList.add("open");
             panel.setAttribute("aria-hidden", "false");
             if (onOpen) onOpen();
@@ -844,12 +889,50 @@
 
         function close() {
             if (!panel) return;
+            // Reopening should show the full window, not the dock strip.
+            if (isMinimized()) restore();
             panel.classList.remove("open");
             panel.setAttribute("aria-hidden", "true");
         }
 
+        // A docked window comes back on toggle rather than closing.
         function toggle() {
+            if (isMinimized()) {
+                restore();
+                raise(api);
+                return;
+            }
             isOpen() ? close() : open();
+        }
+
+        function syncDockItem() {
+            dockLabel.textContent = titleEl ? titleEl.textContent.trim() : "";
+            dockItem.title = `${t("ui", "restore")}: ${dockLabel.textContent}`;
+        }
+
+        // The panel is hidden, not reshaped: inline geometry and the
+        // maximized state survive untouched and come back on restore.
+        function minimize() {
+            if (!panel || !isOpen() || isMinimized() || isMobileLayout()) return;
+            if (dragState) card.classList.remove("dragging");
+            dragState = resizeState = null;
+            panel.classList.add("minimized");
+            panel.setAttribute("aria-hidden", "true");
+            syncDockItem();
+            dockOrder.push(api);
+            layoutDock();
+        }
+
+        function restore() {
+            if (!panel || !isMinimized()) return;
+            panel.classList.remove("minimized");
+            if (isOpen()) panel.setAttribute("aria-hidden", "false");
+            layoutDock();
+            clamp();
+        }
+
+        function toggleMinimize() {
+            isMinimized() ? restore() : minimize();
         }
 
         // Convert the CSS-centered card (left:50% + translate) to explicit px
@@ -870,7 +953,7 @@
         // Keep a free-floating window inside the viewport (called on resize).
         function clamp() {
             if (!card || !card.style.left) return;
-            if (isMaximized() || isMobileLayout()) return;
+            if (isMinimized() || isMaximized() || isMobileLayout()) return;
             const r = card.getBoundingClientRect();
             const w = Math.min(r.width, window.innerWidth - 16);
             const h = Math.min(r.height, window.innerHeight - 16);
@@ -881,7 +964,7 @@
         }
 
         function toggleMaximize() {
-            if (!card || isMobileLayout()) return;
+            if (!card || isMobileLayout() || isMinimized()) return;
             ensureFreeGeometry(); // remember pre-maximize geometry in inline styles
             const maxed = card.classList.toggle("maximized");
             if (btnMax) {
@@ -897,6 +980,11 @@
                 btnClose.title = t("ui", "close");
                 btnClose.setAttribute("aria-label", t("ui", "closeLabel"));
             }
+            if (btnMin) {
+                btnMin.title = t("ui", "minimize");
+                btnMin.setAttribute("aria-label", t("ui", "minimize"));
+            }
+            syncDockItem();
             if (btnMax) {
                 const k = isMaximized() ? "restoreSize" : "maximize";
                 btnMax.title = t("ui", k);
@@ -906,6 +994,7 @@
 
         if (backdrop) backdrop.addEventListener("click", close);
         if (btnClose) btnClose.addEventListener("click", close);
+        if (btnMin) btnMin.addEventListener("click", toggleMinimize);
         if (btnMax) btnMax.addEventListener("click", toggleMaximize);
 
         // Any interaction with the card raises this window above the others.
@@ -916,7 +1005,7 @@
         // Drag by the title bar
         if (header && card) {
             header.addEventListener("pointerdown", (e) => {
-                if (isMobileLayout() || isMaximized()) return;
+                if (isMobileLayout() || isMinimized() || isMaximized()) return;
                 if (e.target.closest("button")) return;
                 ensureFreeGeometry();
                 const r = card.getBoundingClientRect();
@@ -952,7 +1041,7 @@
         // Resize by the corner grip
         if (resizeGrip && card) {
             resizeGrip.addEventListener("pointerdown", (e) => {
-                if (isMobileLayout() || isMaximized()) return;
+                if (isMobileLayout() || isMinimized() || isMaximized()) return;
                 e.preventDefault();
                 ensureFreeGeometry();
                 const r = card.getBoundingClientRect();
@@ -981,11 +1070,15 @@
         const api = {
             panel,
             card,
+            dockItem,
             isOpen,
+            isActive,
+            isMinimized,
             isMaximized,
             open,
             close,
             toggle,
+            restore,
             clamp,
             applyChromeStrings,
         };
@@ -997,6 +1090,7 @@
         backdrop: infoBackdrop,
         card: infoCard,
         header: infoHeader,
+        btnMin: infoMin,
         btnMax: infoMax,
         btnClose: infoClose,
         resizeGrip: infoResize,
@@ -1008,12 +1102,19 @@
         backdrop: aboutBackdrop,
         card: aboutCard,
         header: aboutHeader,
+        btnMin: aboutMin,
         btnMax: aboutMax,
         btnClose: aboutClose,
         resizeGrip: aboutResize,
     });
 
     const windows = [infoWin, aboutWin];
+
+    // Mobile sheets can't be minimized: shrinking the viewport under 720px
+    // brings docked windows back as sheets.
+    MOBILE_LAYOUT_MQ.addEventListener("change", (e) => {
+        if (e.matches) windows.forEach((w) => w.restore());
+    });
 
     // Auto-open once per tab
     function autoOpenInfoOnce() {
@@ -1069,8 +1170,8 @@
             return;
         }
 
-        // Step navigation is info-only.
-        if (!infoWin.isOpen()) return;
+        // Step navigation is info-only (and not while it's docked).
+        if (!infoWin.isActive()) return;
 
         if (e.key === "ArrowLeft") {
             e.preventDefault();
@@ -1368,6 +1469,8 @@
 
     // Czech originals for strings app.js sets at runtime (titles/aria).
     const CS_UI = {
+        minimize: "Minimalizovat",
+        restore: "Obnovit",
         maximize: "Maximalizovat",
         restoreSize: "Obnovit velikost",
         close: "Zavřít (Esc)",
@@ -1440,8 +1543,11 @@
         // Only the info window carries TeX; the about window needs no KaTeX pass.
         renderInfoMath();
 
+        // Title first: applyChromeStrings copies window titles into the dock.
+        if (aboutTitleText) aboutTitleText.textContent = t("ui", "aboutTitle");
         // Runtime-managed chrome strings, respecting current window state.
         windows.forEach((w) => w.applyChromeStrings());
+        if (window.PF_WIDGETS) window.PF_WIDGETS.relayout(); // dock labels may change width
         if (btnAbout) {
             btnAbout.title = t("ui", "aboutBtn");
             const label = btnAbout.querySelector(".about-label");
@@ -1449,7 +1555,6 @@
             const img = btnAbout.querySelector("img");
             if (img) img.alt = t("ui", "portraitAlt");
         }
-        if (aboutTitleText) aboutTitleText.textContent = t("ui", "aboutTitle");
         if (aboutCard) aboutCard.setAttribute("aria-label", t("ui", "aboutTitle"));
         if (btnIn) btnIn.title = t("ui", "zoomIn");
         if (btnOut) btnOut.title = t("ui", "zoomOut");
