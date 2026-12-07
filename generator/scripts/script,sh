@@ -90,7 +90,15 @@ if [[ "${UPLOAD}" == "true" ]]; then
   echo "=============================="
 
   # rsync is nice: incremental, deletes removed files if you add -d
-  gcloud storage rsync -r "${OUT_DIR}" "${DEST}"
+  # Frames are immutable once rendered — the long Cache-Control is what makes
+  # the viewer's preload stick in the browser disk cache across visits.
+  # (If your gcloud is too old for --cache-control on rsync, drop the flag and
+  # run instead, after upload:
+  #   gcloud storage objects update --recursive "${DEST}/**" \
+  #     --cache-control="public, max-age=31536000, immutable")
+  gcloud storage rsync -r \
+    --cache-control="public, max-age=31536000, immutable" \
+    "${OUT_DIR}" "${DEST}"
 
   echo "✅ Uploaded to: ${DEST}"
 fi

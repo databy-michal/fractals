@@ -8,6 +8,8 @@
    - Desktop/keyboard: ArrowLeft/ArrowRight to switch sets (when info is closed)
    - Reticle overlay shown on load / set switch, hides on first zoom intent
    - Info panel: step-by-step story with ←/→ navigation + closes on last →
+   - Language switcher (CZ/EN, top-right) — EN strings live in i18n.js and
+     fall back to Czech until translated
    ========================================================================== */
 
 (() => {
@@ -15,7 +17,41 @@
     // CONFIG
     // -------------------------
     const GCS_BUCKET = "mandelbrot-set-by-michal-filipek";
-    const GCS_BASE = `https://storage.googleapis.com/${GCS_BUCKET}/sets`;
+    const REMOTE_BASE = `https://storage.googleapis.com/${GCS_BUCKET}/sets`;
+
+    // web/frames is a symlink to ../output/sets, so locally generated frames are
+    // reachable from a static server started inside web/.
+    const LOCAL_BASE = "frames";
+
+    // The live site — short-circuits the probe below so prod costs nothing.
+    const PROD_HOST = "pf2026.databy.michal.filipek.online";
+
+    // Resolved at init. Rather than guess "am I in dev?" from the hostname
+    // (breaks on LAN IPs, custom hostnames, tunnels), just ask whether local
+    // frames are actually reachable. Override with ?frames=local|remote.
+    let FRAME_BASE = REMOTE_BASE;
+    let USING_LOCAL = false;
+
+    async function localFramesAvailable() {
+        // file:// can't be probed with fetch; assume local.
+        if (location.protocol === "file:") return true;
+
+        const url = `${LOCAL_BASE}/${DEFAULT_SET}/${chooseVariantKey()}/${frameName(0)}`;
+        try {
+            const res = await fetch(url, { method: "HEAD", cache: "no-store" });
+            return res.ok;
+        } catch (_) {
+            return false;
+        }
+    }
+
+    async function resolveFrameBase() {
+        const forced = new URLSearchParams(location.search).get("frames");
+        if (forced === "local") return LOCAL_BASE;
+        if (forced === "remote") return REMOTE_BASE;
+        if (location.hostname === PROD_HOST) return REMOTE_BASE;
+        return (await localFramesAvailable()) ? LOCAL_BASE : REMOTE_BASE;
+    }
 
     const FILE_PREFIX = "frame_";
     const FILE_DIGITS = 5;
@@ -26,7 +62,15 @@
 
     const WARM_AHEAD = 10;
     const WARM_BEHIND = 2;
-    const MAX_CACHE_ENTRIES = 90;
+    // Must hold every frame of one variant across all sets (3 × 57 = 171),
+    // or the background prefetch would evict what it just fetched.
+    const MAX_CACHE_ENTRIES = 200;
+
+    // Quick-start gate: the loading overlay stays until play-order frames
+    // 0..GATE_AHEAD from the current position are decoded.
+    const GATE_AHEAD = 10;
+    const GATE_TIMEOUT_MS = 12000;
+    const PREFETCH_CONCURRENCY = 4;
 
     const RETICLE_AUTOHIDE_MS = 2200;
 
@@ -61,16 +105,39 @@
     const hudProgress = document.getElementById("hud-progress");
     const hudFill = hudProgress ? hudProgress.querySelector(".hud-progress-fill") : null;
 
+    // Loading overlay + background prefetch chip
+    const loader = document.getElementById("loader");
+    const loaderText = document.getElementById("loader-text");
+    const prefetchChip = document.getElementById("prefetch-chip");
+
     // Action menu
     const btnIn = document.getElementById("btn-in");
     const btnOut = document.getElementById("btn-out");
     const btnInfo = document.getElementById("btn-info");
 
-    // Info panel
+    // Info panel / window
     const infoPanel = document.getElementById("info-panel");
     const infoBackdrop = document.getElementById("info-backdrop");
+    const infoCard = document.getElementById("info-card");
+    const infoHeader = document.getElementById("info-header");
+    const infoMin = document.getElementById("info-min");
+    const infoMax = document.getElementById("info-max");
     const infoClose = document.getElementById("info-close");
+    const infoResize = document.getElementById("info-resize");
     const infoContent = document.getElementById("info-content");
+
+    // About panel / window
+    const aboutPanel = document.getElementById("about-panel");
+    const aboutBackdrop = document.getElementById("about-backdrop");
+    const aboutCard = document.getElementById("about-card");
+    const aboutHeader = document.getElementById("about-header");
+    const aboutMin = document.getElementById("about-min");
+    const aboutMax = document.getElementById("about-max");
+    const aboutClose = document.getElementById("about-close");
+    const aboutResize = document.getElementById("about-resize");
+    const aboutContent = document.getElementById("about-content");
+    const aboutTitleText = document.getElementById("about-title-text");
+    const btnAbout = document.getElementById("btn-about");
 
     // Bottom story nav
     const infoPrev = document.getElementById("info-prev");
@@ -108,6 +175,22 @@
         if (!c) return { slow: false, saveData: false };
         const slow = c.effectiveType === "slow-2g" || c.effectiveType === "2g";
         return { slow, saveData: !!c.saveData };
+    }
+
+    // Below this width the windows are fixed modal sheets;
+    // above it, they behave like floating OS windows (drag/resize/minimize/maximize).
+    const MOBILE_LAYOUT_MQ = window.matchMedia("(max-width: 720px)");
+    function isMobileLayout() {
+        return MOBILE_LAYOUT_MQ.matches;
+    }
+    // A minimized window is docked out of the way: it doesn't block keys or
+    // count as open for input gating.
+    function anyWindowOpen() {
+        return windows.some((w) => w.isActive());
+    }
+    // "Modal" = a sheet blocks fractal input. Floating windows don't.
+    function anyModalWindowOpen() {
+        return anyWindowOpen() && isMobileLayout();
     }
 
     function applyStageLayout(variant) {
@@ -163,7 +246,13 @@
     }
 
     function tileBase(setName, variantKey) {
-        return `${GCS_BASE}/${setName}/${variantKey}`;
+        return `${FRAME_BASE}/${setName}/${variantKey}`;
+    }
+
+    // Same frame, but served from GCS — used as a dev fallback when a set or
+    // variant hasn't been generated locally.
+    function remoteFallbackUrl(localUrl) {
+        return REMOTE_BASE + localUrl.slice(LOCAL_BASE.length);
     }
 
     // -------------------------
@@ -257,10 +346,8 @@
         }
     }
 
-    function preload(url) {
-        if (state.cache.has(url)) return state.cache.get(url);
-
-        const p = new Promise((resolve, reject) => {
+    function loadImage(url) {
+        return new Promise((resolve, reject) => {
             const im = new Image();
             im.decoding = "async";
             im.onload = async () => {
@@ -269,11 +356,41 @@
                         await im.decode();
                     } catch (_) {}
                 }
-                state.ready.add(url);
                 resolve(url);
             };
             im.onerror = () => reject(new Error("Failed to load " + url));
             im.src = url;
+        });
+    }
+
+    let warnedLocalMiss = false;
+
+    function preload(url) {
+        if (state.cache.has(url)) return state.cache.get(url);
+
+        let p = loadImage(url);
+
+        // Dev: fall back to the hosted frames if this set/variant wasn't
+        // generated locally, so the stage never goes blank.
+        if (USING_LOCAL) {
+            p = p.catch(() => {
+                if (!warnedLocalMiss) {
+                    warnedLocalMiss = true;
+                    console.warn(
+                        `[PF2026] Missing local frame ${url} — falling back to GCS. ` +
+                            `Generate it, or use ?frames=remote.`
+                    );
+                }
+                return loadImage(remoteFallbackUrl(url));
+            });
+        }
+
+        // state.ready is keyed by the requested url (what isReadyForBase checks),
+        // while the promise resolves to the url that actually loaded.
+        p = p.then((loadedUrl) => {
+            state.ready.add(url);
+            updateLoadingUi();
+            return loadedUrl;
         });
 
         state.cache.set(url, p);
@@ -305,6 +422,124 @@
         } else {
             setTimeout(() => warmAround(baseInt), 0);
         }
+    }
+
+    // -------------------------
+    // Full-set prefetch + quick-start gate
+    //
+    // Frames download far faster than the zoom consumes them, so after a
+    // short blocking gate (GATE_AHEAD frames behind an overlay) the rest of
+    // the active set — and then the remaining sets — fetch in the background.
+    // "Prefetch" warms the browser image cache via Image(); decoded bitmaps
+    // are not pinned (a full variant would be GBs of RAM). The immutable
+    // Cache-Control header on the GCS objects is what makes re-decodes cheap.
+    // -------------------------
+    let prefetchToken = 0;
+    let loaderTimer = null;
+
+    function prefetchDisabled() {
+        const { slow, saveData } = getNetworkHint();
+        return slow || saveData;
+    }
+
+    function setFrameUrls(setName) {
+        const cfg = SETS[setName];
+        return range(cfg.first, cfg.last).map(
+            (i) => `${tileBase(setName, state.variantKey)}/${frameName(i)}`
+        );
+    }
+
+    function readyCount(setName) {
+        let n = 0;
+        for (const url of setFrameUrls(setName)) if (state.ready.has(url)) n++;
+        return n;
+    }
+
+    function gatePassed() {
+        const base = Math.floor(state.virtualPos);
+        const n = Math.min(GATE_AHEAD + 1, state.playFrames.length);
+        for (let k = 0; k < n; k++) {
+            if (!state.ready.has(urlForPlayPos(base + k))) return false;
+        }
+        return true;
+    }
+
+    function showLoader() {
+        if (!loader) return;
+        loader.classList.add("visible");
+
+        // Failsafe: never trap the user behind the spinner if frames error
+        // out or crawl (e.g. remote outage) — the outrun clamp handles the rest.
+        if (loaderTimer) clearTimeout(loaderTimer);
+        loaderTimer = setTimeout(() => {
+            if (loader.classList.contains("visible")) {
+                console.warn(
+                    "[PF2026] Loader failsafe: frames slow or failing, showing stage anyway."
+                );
+                hideLoader();
+            }
+        }, GATE_TIMEOUT_MS);
+    }
+
+    function hideLoader() {
+        if (!loader) return;
+        loader.classList.remove("visible");
+        if (loaderTimer) {
+            clearTimeout(loaderTimer);
+            loaderTimer = null;
+        }
+        updateLoadingUi(); // the chip takes over from the overlay
+    }
+
+    function updateLoadingUi() {
+        if (!state.playFrames.length || !state.variantKey) return;
+
+        const total = state.playFrames.length;
+        const done = readyCount(state.setName);
+        const text = `${t("ui", "loaderLoading")} ${done}/${total}`;
+
+        if (loader && loader.classList.contains("visible")) {
+            if (loaderText) loaderText.textContent = text;
+            if (gatePassed()) hideLoader();
+            return; // the overlay already shows progress; no chip underneath
+        }
+
+        if (prefetchChip) {
+            prefetchChip.textContent = text;
+            prefetchChip.classList.toggle("visible", done < total && !prefetchDisabled());
+        }
+    }
+
+    function refreshLoadingGate() {
+        if (gatePassed()) hideLoader();
+        else showLoader();
+        updateLoadingUi();
+    }
+
+    function startPrefetch() {
+        const token = ++prefetchToken;
+        if (!state.variantKey || prefetchDisabled()) return;
+
+        // Active set first, forward from the current position through the
+        // wrap (so the few frames behind come last), then the other sets in
+        // menu order — same variant only.
+        const queue = [];
+        const base = Math.floor(state.virtualPos);
+        for (let k = 0; k < state.playFrames.length; k++) queue.push(urlForPlayPos(base + k));
+        for (const name of SET_ORDER) {
+            if (name !== state.setName) queue.push(...setFrameUrls(name));
+        }
+
+        let idx = 0;
+        const pump = () => {
+            if (token !== prefetchToken) return;
+            while (idx < queue.length && state.cache.has(queue[idx])) idx++;
+            if (idx >= queue.length) return;
+            preload(queue[idx++])
+                .catch(() => {})
+                .then(pump);
+        };
+        for (let i = 0; i < PREFETCH_CONCURRENCY; i++) pump();
     }
 
     function isReadyForBase(baseInt) {
@@ -413,10 +648,14 @@
     }
 
     function applyVariant(variantKey, { preservePos = true } = {}) {
+        const variantChanged = variantKey !== state.variantKey;
         state.variantKey = variantKey;
         state.variant = VARIANTS.find((v) => v.key === variantKey) || null;
 
-        resetCaches();
+        // Cache keys are full URLs (set + variant), so entries survive set
+        // switches — that's what makes a prefetched set switch instantly.
+        // Only a variant change invalidates them.
+        if (variantChanged) resetCaches();
         state.swapToken++;
         state.lastBase = null;
         state.lastWarmBase = null;
@@ -430,6 +669,9 @@
         }
 
         if (state.variant) applyStageLayout(state.variant);
+
+        refreshLoadingGate();
+        startPrefetch();
 
         const base = Math.floor(state.virtualPos);
         setSourcesForBase(base).finally(updateView);
@@ -470,6 +712,7 @@
             if (desired !== state.variantKey) applyVariant(desired, { preservePos: true });
             else if (state.variant) applyStageLayout(state.variant);
 
+            windows.forEach((w) => w.clamp());
             updateView();
         });
     }
@@ -511,28 +754,26 @@
 
         if (infoNext) {
             // last → closes
-            infoNext.setAttribute("aria-label", infoStepIndex === n - 1 ? "Close" : "Next");
+            infoNext.setAttribute(
+                "aria-label",
+                t("ui", infoStepIndex === n - 1 ? "navClose" : "navNext")
+            );
         }
 
         if (infoContent) infoContent.scrollTop = 0;
     }
 
+    // Thin aliases over the shared window controller (defined below).
     function openInfo() {
-        if (!infoPanel) return;
-        infoPanel.classList.add("open");
-        infoPanel.setAttribute("aria-hidden", "false");
-        showInfoStep(infoStepIndex);
+        infoWin.open();
     }
 
     function closeInfo() {
-        if (!infoPanel) return;
-        infoPanel.classList.remove("open");
-        infoPanel.setAttribute("aria-hidden", "true");
+        infoWin.close();
     }
 
     function toggleInfo() {
-        if (!infoPanel) return;
-        infoPanel.classList.contains("open") ? closeInfo() : openInfo();
+        infoWin.toggle();
     }
 
     function nextInfoStep() {
@@ -548,22 +789,332 @@
         showInfoStep(infoStepIndex - 1);
     }
 
-    // Wire buttons
-    if (btnInfo) {
-        btnInfo.addEventListener("click", toggleInfo);
-        btnInfo.addEventListener("keydown", (e) => {
-            if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                toggleInfo();
-            }
+    // Wire buttons (real <button> elements: Enter/Space handled natively).
+    // Backdrop / close / min / max are wired inside the window controller.
+    if (btnInfo) btnInfo.addEventListener("click", toggleInfo);
+    if (btnAbout) btnAbout.addEventListener("click", () => aboutWin.toggle());
+
+    // The name in the info story opens the About window — or just raises it if
+    // it is already open, since open() bumps the panel's z-index. Delegated on
+    // the container because applyLanguage() replaces the step markup wholesale.
+    if (infoContent) {
+        infoContent.addEventListener("click", (e) => {
+            if (e.target.closest("[data-open-about]")) aboutWin.open();
         });
     }
 
     if (infoPrev) infoPrev.addEventListener("click", prevInfoStep);
     if (infoNext) infoNext.addEventListener("click", nextInfoStep);
 
-    if (infoBackdrop) infoBackdrop.addEventListener("click", closeInfo);
-    if (infoClose) infoClose.addEventListener("click", closeInfo);
+    // -------------------------
+    // Window manager: OS-like drag / resize / minimize / maximize, shared by
+    // the info and about windows. Desktop only — on mobile each panel is a
+    // fixed sheet (see styles §14). Geometry set here lives in inline styles,
+    // so it survives close/reopen.
+    //
+    // Minimize hides the panel (geometry untouched) and adds an item to the
+    // #dock-menu widget — a regular [data-widget] pill, so it is movable and
+    // persisted by widgets.js like every other control. The dock is hidden
+    // while empty.
+    // -------------------------
+    let topZ = 60; // matches the .win-panel base z-index in styles.css
+
+    // Raise a window above its siblings (last interaction wins).
+    function raise(win) {
+        if (win && win.panel) win.panel.style.zIndex = String(++topZ);
+    }
+
+    // Topmost open, non-minimized window (Escape target).
+    function topOpenWindow() {
+        const open = windows.filter((w) => w.isActive());
+        if (!open.length) return null;
+        const z = (w) => Number(w.panel.style.zIndex || 60);
+        return open.reduce((a, b) => (z(b) >= z(a) ? b : a));
+    }
+
+    const dockMenu = document.getElementById("dock-menu");
+    // Minimized windows in docking order (left → right).
+    let dockOrder = [];
+
+    function layoutDock() {
+        dockOrder = dockOrder.filter((w) => w.isOpen() && w.isMinimized());
+        if (!dockMenu) return;
+        dockMenu.replaceChildren(...dockOrder.map((w) => w.dockItem));
+        dockMenu.hidden = dockOrder.length === 0;
+        // Its width just changed: re-place it from its saved anchor.
+        if (window.PF_WIDGETS) window.PF_WIDGETS.relayout();
+    }
+
+    function createWindowController({ panel, backdrop, card, header, btnMin, btnMax, btnClose, resizeGrip, onOpen }) {
+        let dragState = null;
+        let resizeState = null;
+
+        // Dock entry shown while minimized: accent dot + the window's title.
+        const titleEl = card && card.querySelector(".win-title");
+        const dockItem = document.createElement("button");
+        dockItem.type = "button";
+        dockItem.className = "dock-item";
+        const dockDot = document.createElement("span");
+        dockDot.className = "dot";
+        dockDot.setAttribute("aria-hidden", "true");
+        const dockLabel = document.createElement("span");
+        dockItem.append(dockDot, dockLabel);
+        dockItem.addEventListener("click", () => {
+            restore();
+            raise(api);
+        });
+
+        function isOpen() {
+            return !!(panel && panel.classList.contains("open"));
+        }
+        function isMinimized() {
+            return !!(panel && panel.classList.contains("minimized"));
+        }
+        // Open and not docked — what input gating and Escape care about.
+        function isActive() {
+            return isOpen() && !isMinimized();
+        }
+        function isMaximized() {
+            return !!(card && card.classList.contains("maximized"));
+        }
+
+        function open() {
+            if (!panel) return;
+            if (isMinimized()) restore();
+            panel.classList.add("open");
+            panel.setAttribute("aria-hidden", "false");
+            if (onOpen) onOpen();
+            raise(api);
+        }
+
+        function close() {
+            if (!panel) return;
+            // Reopening should show the full window, not the dock strip.
+            if (isMinimized()) restore();
+            panel.classList.remove("open");
+            panel.setAttribute("aria-hidden", "true");
+        }
+
+        // A docked window comes back on toggle rather than closing.
+        function toggle() {
+            if (isMinimized()) {
+                restore();
+                raise(api);
+                return;
+            }
+            isOpen() ? close() : open();
+        }
+
+        function syncDockItem() {
+            dockLabel.textContent = titleEl ? titleEl.textContent.trim() : "";
+            dockItem.title = `${t("ui", "restore")}: ${dockLabel.textContent}`;
+        }
+
+        // The panel is hidden, not reshaped: inline geometry and the
+        // maximized state survive untouched and come back on restore.
+        function minimize() {
+            if (!panel || !isOpen() || isMinimized() || isMobileLayout()) return;
+            if (dragState) card.classList.remove("dragging");
+            dragState = resizeState = null;
+            panel.classList.add("minimized");
+            panel.setAttribute("aria-hidden", "true");
+            syncDockItem();
+            dockOrder.push(api);
+            layoutDock();
+        }
+
+        function restore() {
+            if (!panel || !isMinimized()) return;
+            panel.classList.remove("minimized");
+            if (isOpen()) panel.setAttribute("aria-hidden", "false");
+            layoutDock();
+            clamp();
+        }
+
+        function toggleMinimize() {
+            isMinimized() ? restore() : minimize();
+        }
+
+        // Convert the CSS-centered card (left:50% + translate) to explicit px
+        // geometry so dragging/resizing doesn't fight the centering transform.
+        function ensureFreeGeometry() {
+            if (!card || card.style.left) return;
+            const r = card.getBoundingClientRect();
+            card.style.left = `${Math.round(r.left)}px`;
+            card.style.top = `${Math.round(r.top)}px`;
+            card.style.width = `${Math.round(r.width)}px`;
+            card.style.height = `${Math.round(r.height)}px`;
+            card.style.maxHeight = "none";
+            card.style.right = "auto";
+            card.style.bottom = "auto";
+            card.style.transform = "none";
+        }
+
+        // Keep a free-floating window inside the viewport (called on resize).
+        function clamp() {
+            if (!card || !card.style.left) return;
+            if (isMinimized() || isMaximized() || isMobileLayout()) return;
+            const r = card.getBoundingClientRect();
+            const w = Math.min(r.width, window.innerWidth - 16);
+            const h = Math.min(r.height, window.innerHeight - 16);
+            card.style.width = `${Math.round(w)}px`;
+            card.style.height = `${Math.round(h)}px`;
+            card.style.left = `${Math.round(Math.min(Math.max(8, r.left), window.innerWidth - w - 8))}px`;
+            card.style.top = `${Math.round(Math.min(Math.max(8, r.top), window.innerHeight - h - 8))}px`;
+        }
+
+        function toggleMaximize() {
+            if (!card || isMobileLayout() || isMinimized()) return;
+            ensureFreeGeometry(); // remember pre-maximize geometry in inline styles
+            const maxed = card.classList.toggle("maximized");
+            if (btnMax) {
+                btnMax.textContent = maxed ? "❐" : "□";
+                btnMax.title = t("ui", maxed ? "restoreSize" : "maximize");
+                btnMax.setAttribute("aria-label", btnMax.title);
+            }
+        }
+
+        // Language-dependent chrome strings, respecting current window state.
+        function applyChromeStrings() {
+            if (btnClose) {
+                btnClose.title = t("ui", "close");
+                btnClose.setAttribute("aria-label", t("ui", "closeLabel"));
+            }
+            if (btnMin) {
+                btnMin.title = t("ui", "minimize");
+                btnMin.setAttribute("aria-label", t("ui", "minimize"));
+            }
+            syncDockItem();
+            if (btnMax) {
+                const k = isMaximized() ? "restoreSize" : "maximize";
+                btnMax.title = t("ui", k);
+                btnMax.setAttribute("aria-label", t("ui", k));
+            }
+        }
+
+        if (backdrop) backdrop.addEventListener("click", close);
+        if (btnClose) btnClose.addEventListener("click", close);
+        if (btnMin) btnMin.addEventListener("click", toggleMinimize);
+        if (btnMax) btnMax.addEventListener("click", toggleMaximize);
+
+        // Any interaction with the card raises this window above the others.
+        if (card) {
+            card.addEventListener("pointerdown", () => raise(api), { capture: true });
+        }
+
+        // Drag by the title bar
+        if (header && card) {
+            header.addEventListener("pointerdown", (e) => {
+                if (isMobileLayout() || isMinimized() || isMaximized()) return;
+                if (e.target.closest("button")) return;
+                ensureFreeGeometry();
+                const r = card.getBoundingClientRect();
+                dragState = { id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top };
+                card.classList.add("dragging");
+                header.setPointerCapture(e.pointerId);
+            });
+
+            header.addEventListener("pointermove", (e) => {
+                if (!dragState || e.pointerId !== dragState.id) return;
+                const w = card.offsetWidth;
+                const maxX = Math.max(8, window.innerWidth - w - 8);
+                const maxY = Math.max(8, window.innerHeight - 48); // keep title bar reachable
+                card.style.left = `${Math.round(Math.min(Math.max(8, e.clientX - dragState.dx), maxX))}px`;
+                card.style.top = `${Math.round(Math.min(Math.max(8, e.clientY - dragState.dy), maxY))}px`;
+            });
+
+            const endDrag = (e) => {
+                if (!dragState || e.pointerId !== dragState.id) return;
+                dragState = null;
+                card.classList.remove("dragging");
+            };
+            header.addEventListener("pointerup", endDrag);
+            header.addEventListener("pointercancel", endDrag);
+
+            // OS convention: double-click title bar maximizes.
+            header.addEventListener("dblclick", (e) => {
+                if (e.target.closest("button")) return;
+                toggleMaximize();
+            });
+        }
+
+        // Resize by the corner grip
+        if (resizeGrip && card) {
+            resizeGrip.addEventListener("pointerdown", (e) => {
+                if (isMobileLayout() || isMinimized() || isMaximized()) return;
+                e.preventDefault();
+                ensureFreeGeometry();
+                const r = card.getBoundingClientRect();
+                resizeState = { id: e.pointerId, w: r.width, h: r.height, x: e.clientX, y: e.clientY, left: r.left, top: r.top };
+                resizeGrip.setPointerCapture(e.pointerId);
+            });
+
+            resizeGrip.addEventListener("pointermove", (e) => {
+                if (!resizeState || e.pointerId !== resizeState.id) return;
+                const maxW = window.innerWidth - resizeState.left - 8;
+                const maxH = window.innerHeight - resizeState.top - 8;
+                const w = Math.min(Math.max(340, resizeState.w + (e.clientX - resizeState.x)), maxW);
+                const h = Math.min(Math.max(260, resizeState.h + (e.clientY - resizeState.y)), maxH);
+                card.style.width = `${Math.round(w)}px`;
+                card.style.height = `${Math.round(h)}px`;
+            });
+
+            const endResize = (e) => {
+                if (!resizeState || e.pointerId !== resizeState.id) return;
+                resizeState = null;
+            };
+            resizeGrip.addEventListener("pointerup", endResize);
+            resizeGrip.addEventListener("pointercancel", endResize);
+        }
+
+        const api = {
+            panel,
+            card,
+            dockItem,
+            isOpen,
+            isActive,
+            isMinimized,
+            isMaximized,
+            open,
+            close,
+            toggle,
+            restore,
+            clamp,
+            applyChromeStrings,
+        };
+        return api;
+    }
+
+    const infoWin = createWindowController({
+        panel: infoPanel,
+        backdrop: infoBackdrop,
+        card: infoCard,
+        header: infoHeader,
+        btnMin: infoMin,
+        btnMax: infoMax,
+        btnClose: infoClose,
+        resizeGrip: infoResize,
+        onOpen: () => showInfoStep(infoStepIndex),
+    });
+
+    const aboutWin = createWindowController({
+        panel: aboutPanel,
+        backdrop: aboutBackdrop,
+        card: aboutCard,
+        header: aboutHeader,
+        btnMin: aboutMin,
+        btnMax: aboutMax,
+        btnClose: aboutClose,
+        resizeGrip: aboutResize,
+    });
+
+    const windows = [infoWin, aboutWin];
+
+    // Mobile sheets can't be minimized: shrinking the viewport under 720px
+    // brings docked windows back as sheets.
+    MOBILE_LAYOUT_MQ.addEventListener("change", (e) => {
+        if (e.matches) windows.forEach((w) => w.restore());
+    });
 
     // Auto-open once per tab
     function autoOpenInfoOnce() {
@@ -583,9 +1134,9 @@
     // Inputs
     // -------------------------
 
-    // Set switching (only when info closed)
+    // Set switching (only when no window is open)
     window.addEventListener("keydown", (e) => {
-        if (infoPanel && infoPanel.classList.contains("open")) return;
+        if (anyWindowOpen()) return;
 
         const t = e.target;
         const typing =
@@ -601,7 +1152,7 @@
         }
     });
 
-    // Info navigation when open
+    // Window keys (info toggle, Escape, step navigation)
     window.addEventListener("keydown", (e) => {
         // toggle any time
         if (e.key === "i" || e.key === "I") {
@@ -610,13 +1161,18 @@
             return;
         }
 
-        if (!infoPanel || !infoPanel.classList.contains("open")) return;
+        const top = topOpenWindow();
+        if (!top) return;
 
         if (e.key === "Escape") {
             e.preventDefault();
-            closeInfo();
+            top.close();
             return;
         }
+
+        // Step navigation is info-only (and not while it's docked).
+        if (!infoWin.isActive()) return;
+
         if (e.key === "ArrowLeft") {
             e.preventDefault();
             prevInfoStep();
@@ -636,7 +1192,12 @@
     window.addEventListener(
         "wheel",
         (e) => {
-            if (infoPanel && infoPanel.classList.contains("open")) return;
+            if (anyWindowOpen()) {
+                // Over a window: let its content scroll normally.
+                if (e.target && e.target.closest && e.target.closest(".win-card")) return;
+                // Mobile sheets are modal; floating windows are not.
+                if (isMobileLayout()) return;
+            }
 
             e.preventDefault();
             onUserZoomIntent();
@@ -673,7 +1234,7 @@
     }
 
     window.addEventListener("keydown", (e) => {
-        if (infoPanel && infoPanel.classList.contains("open")) return;
+        if (anyModalWindowOpen()) return;
 
         if (e.code === "ArrowUp") {
             onUserZoomIntent();
@@ -708,7 +1269,7 @@
         let pressed = false;
 
         const start = () => {
-            if (infoPanel && infoPanel.classList.contains("open")) return;
+            if (anyModalWindowOpen()) return;
             onUserZoomIntent();
             pressed = true;
             keyDir = dir;
@@ -741,7 +1302,7 @@
 
         // Click = nudge
         button.addEventListener("click", () => {
-            if (infoPanel && infoPanel.classList.contains("open")) return;
+            if (anyModalWindowOpen()) return;
             onUserZoomIntent();
             state.virtualPos += dir * 0.35;
             updateView();
@@ -762,7 +1323,7 @@
     window.addEventListener(
         "touchstart",
         (e) => {
-            if (infoPanel && infoPanel.classList.contains("open")) return;
+            if (anyModalWindowOpen()) return;
             if (e.touches.length === 2) pinchStartDist = dist(e.touches[0], e.touches[1]);
         },
         { passive: true }
@@ -771,7 +1332,7 @@
     window.addEventListener(
         "touchmove",
         (e) => {
-            if (infoPanel && infoPanel.classList.contains("open")) return;
+            if (anyModalWindowOpen()) return;
             if (e.touches.length === 2 && pinchStartDist) {
                 onUserZoomIntent();
                 const d = dist(e.touches[0], e.touches[1]);
@@ -797,7 +1358,7 @@
         stage.addEventListener(
             "touchstart",
             (e) => {
-                if (infoPanel && infoPanel.classList.contains("open")) return;
+                if (anyWindowOpen()) return;
                 if (orientationFromViewport() !== "portrait") return;
 
                 if (e.touches.length !== 1) {
@@ -817,7 +1378,7 @@
             (e) => {
                 if (swipeStartX === null) return;
 
-                if (infoPanel && infoPanel.classList.contains("open")) {
+                if (anyWindowOpen()) {
                     swipeStartX = swipeStartY = null;
                     return;
                 }
@@ -858,10 +1419,174 @@
     }
 
     // -------------------------
+    // Czech typesetting: bind single-letter prepositions/conjunctions
+    // (k, s, v, z, o, u, a, i) to the following word with a no-break space,
+    // so lines never end with them (ČSN 01 6910).
+    // -------------------------
+    function applyCzechTypography(root) {
+        if (!root) return;
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+            acceptNode(node) {
+                const p = node.parentElement;
+                if (!p) return NodeFilter.FILTER_REJECT;
+                if (p.closest("code, kbd, pre, script, style, .katex")) {
+                    return NodeFilter.FILTER_REJECT;
+                }
+                // Leave raw TeX alone (KaTeX may not have run yet).
+                if (node.nodeValue.includes("$")) return NodeFilter.FILTER_REJECT;
+                return NodeFilter.FILTER_ACCEPT;
+            },
+        });
+
+        const nodes = [];
+        while (walker.nextNode()) nodes.push(walker.currentNode);
+
+        for (const n of nodes) {
+            n.nodeValue = n.nodeValue.replace(
+                /([\s(„]|^)([KSVZOUAIksvzouai])[ \t]+(?=\S)/g,
+                "$1$2 "
+            );
+        }
+    }
+
+    // -------------------------
+    // Language switching (structure only — EN strings live in i18n.js;
+    // untranslated keys fall back to the Czech source below).
+    // -------------------------
+    const LANGS = ["cs", "en"];
+    const LANG_KEY = "pf2026_lang";
+
+    const langMenu = document.getElementById("lang-menu");
+    const langItems = langMenu ? Array.from(langMenu.querySelectorAll(".lang-item")) : [];
+
+    // Czech is the source language and lives in index.html. Snapshot the raw
+    // markup before KaTeX rewrites it, so switching back restores clean TeX
+    // for a re-render.
+    const i18nSections = Array.from(document.querySelectorAll("[data-i18n]"));
+    const csStepHtml = new Map(
+        i18nSections.map((el) => [el.getAttribute("data-i18n"), el.innerHTML])
+    );
+
+    // Czech originals for strings app.js sets at runtime (titles/aria).
+    const CS_UI = {
+        minimize: "Minimalizovat",
+        restore: "Obnovit",
+        maximize: "Maximalizovat",
+        restoreSize: "Obnovit velikost",
+        close: "Zavřít (Esc)",
+        closeLabel: "Zavřít",
+        zoomIn: "Zoom in (ArrowUp)",
+        zoomOut: "Zoom out (ArrowDown)",
+        infoBtn: "Info (I)",
+        navPrev: "Previous",
+        navNext: "Next",
+        navClose: "Close",
+        aboutBtn: "O mně",
+        aboutTitle: "O mně",
+        portraitAlt: "Michal Filípek",
+        loaderLoading: "Načítám snímky…",
+    };
+
+    let lang = (() => {
+        try {
+            const stored = localStorage.getItem(LANG_KEY);
+            if (LANGS.includes(stored)) return stored;
+        } catch (_) {}
+        return "cs";
+    })();
+
+    function t(group, key) {
+        if (lang !== "cs") {
+            const dict = window.PF_I18N && window.PF_I18N[lang];
+            const v = dict && dict[group] ? dict[group][key] : null;
+            if (v != null) return v;
+        }
+        return group === "ui" ? CS_UI[key] : csStepHtml.get(key);
+    }
+
+    // KaTeX auto-render (same config as the inline onload in index.html) —
+    // needed again after an innerHTML swap replaces rendered math with raw TeX.
+    function renderInfoMath() {
+        if (!infoContent || typeof window.renderMathInElement !== "function") return;
+        window.renderMathInElement(infoContent, {
+            delimiters: [
+                { left: "$$", right: "$$", display: true },
+                { left: "\\(", right: "\\)", display: false },
+                { left: "\\[", right: "\\]", display: true },
+            ],
+            throwOnError: false,
+        });
+    }
+
+    function applyLanguage(next) {
+        lang = next;
+        try {
+            localStorage.setItem(LANG_KEY, lang);
+        } catch (_) {}
+
+        // Drives `hyphens: auto` and assistive tech.
+        document.documentElement.lang = lang;
+
+        langItems.forEach((b) => {
+            const active = b.getAttribute("data-lang") === lang;
+            b.classList.toggle("active", active);
+            b.setAttribute("aria-pressed", String(active));
+        });
+
+        i18nSections.forEach((el) => {
+            el.innerHTML = t("steps", el.getAttribute("data-i18n"));
+        });
+        if (lang === "cs") {
+            applyCzechTypography(infoContent);
+            if (aboutContent) applyCzechTypography(aboutContent);
+        }
+        // Only the info window carries TeX; the about window needs no KaTeX pass.
+        renderInfoMath();
+
+        // Title first: applyChromeStrings copies window titles into the dock.
+        if (aboutTitleText) aboutTitleText.textContent = t("ui", "aboutTitle");
+        // Runtime-managed chrome strings, respecting current window state.
+        windows.forEach((w) => w.applyChromeStrings());
+        if (window.PF_WIDGETS) window.PF_WIDGETS.relayout(); // dock labels may change width
+        if (btnAbout) {
+            btnAbout.title = t("ui", "aboutBtn");
+            const label = btnAbout.querySelector(".about-label");
+            if (label) label.textContent = t("ui", "portraitAlt");
+            const img = btnAbout.querySelector("img");
+            if (img) img.alt = t("ui", "portraitAlt");
+        }
+        if (aboutCard) aboutCard.setAttribute("aria-label", t("ui", "aboutTitle"));
+        if (btnIn) btnIn.title = t("ui", "zoomIn");
+        if (btnOut) btnOut.title = t("ui", "zoomOut");
+        if (btnInfo) btnInfo.title = t("ui", "infoBtn");
+        if (infoPrev) infoPrev.setAttribute("aria-label", t("ui", "navPrev"));
+        if (infoNext) {
+            const n = infoSteps.length || 1;
+            infoNext.setAttribute(
+                "aria-label",
+                t("ui", infoStepIndex === n - 1 ? "navClose" : "navNext")
+            );
+        }
+
+        // Loader / prefetch chip texts (no-op before the first configureSet).
+        updateLoadingUi();
+
+        // The About markup was just replaced — re-sync the reset-layout button.
+        if (window.PF_WIDGETS) window.PF_WIDGETS.refreshResetButton();
+    }
+
+    langItems.forEach((item) => {
+        item.addEventListener("click", () => {
+            const next = item.getAttribute("data-lang");
+            if (next && next !== lang) applyLanguage(next);
+        });
+    });
+
+    // -------------------------
     // INIT
     // -------------------------
     setMenuActive(DEFAULT_SET);
-    configureSet(DEFAULT_SET, { preservePos: false });
+    applyLanguage(lang);
 
     // Ensure counter is correct even before opening (optional but nice)
     if (infoSteps.length && infoCounter) {
@@ -869,4 +1594,15 @@
     }
 
     autoOpenInfoOnce();
+
+    resolveFrameBase().then((base) => {
+        FRAME_BASE = base;
+        USING_LOCAL = base === LOCAL_BASE;
+
+        console.info(
+            `[PF2026] frames: ${USING_LOCAL ? `local (${LOCAL_BASE}/)` : "remote (GCS)"}`
+        );
+
+        configureSet(DEFAULT_SET, { preservePos: false });
+    });
 })();

@@ -1,14 +1,17 @@
 // src/config.rs
 
-pub const SET_NAME: &str = "seahorse_valley";
+pub const SET_NAME: &str = "tante_renate";
 
 // Local output root:
-// ../output/sets/seahorse_valley/<variant>/frame_00000.webp
-pub const OUT_ROOT: &str = "../output/sets/seahorse_valley";
+// ../output/sets/elephant_valley/<variant>/frame_00000.webp
+pub const OUT_ROOT: &str = "../output/sets/tante_renate";
 
-// Center (Seahorse valley)
-pub const CX_STR: &str = "-0.743643887037151";
-pub const CY_STR: &str = "0.13182590420533";
+// Center (The Courtesy of tante Renate) — high precision (period-doubling sequence anchor)
+// Source: Claude Heiland-Allen locations list (via Wikibooks).
+pub const CX_STR: &str = "-0.7746806106269039";
+pub const CY_STR: &str = "-0.1374168856037867";
+
+
 
 // “barrier” / last main frame you keep
 pub const MAIN_MAX_ZOOM: u32 = 45;
@@ -51,3 +54,15 @@ pub const DEFAULT_VARIANT: &str = "l_2560x1440";
 pub fn find_variant(key: &str) -> Option<VariantSpec> {
     VARIANTS.iter().copied().find(|v| v.key == key)
 }
+
+/*
+Optional alternative Elephant-valley-ish anchors from the same sequence (if you want to try different “feel”):
+
+period 32:
+  CX_STR = "0.2602618199285006706"
+  CY_STR = "0.001667791320926506355"
+
+period 64:
+  CX_STR = "0.2524934589775105209"
+  CY_STR = "0.0001971526796077277316"
+*/

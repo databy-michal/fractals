@@ -1,139 +1,403 @@
+/* ==========================================================================
+   PF 2026 — styles.css
+
+   1. Design tokens
+   2. Base / resets
+   3. Stage & image layers
+   4. Reticle overlay
+   5. Control widgets — shared chrome
+   6. Widget default positions (desktop)
+   7. (merged into 5/6)
+   8. About launcher (portrait miniature)
+   9. HUD progress
+   10. Windows — shared chrome (header, controls, resize grip)
+   11. Windows — content typography
+   12. Info window — footer navigation
+   13. Windows — states (dragging, minimized, maximized) + About specifics
+   14. Responsive (mobile sheet mode)
+   15. Loader & prefetch chip
+   16. Widgets — mobile layout, lifted state, snap guides
+   ========================================================================== */
+
+/* =========================
+   1. Design tokens
+   ========================= */
 :root{
-    --hud-bg: rgba(0,0,0,0.35);
-    --hud-fg: rgba(255,255,255,0.85);
-    --btn-bg: rgba(255,255,255,0.10);
-    --btn-bg-hover: rgba(255,255,255,0.18);
-    --btn-border: rgba(255,255,255,0.20);
-
-    --panel-bg: rgba(10, 10, 16, 0.72);
-    --panel-border: rgba(255,255,255,0.12);
-    --panel-text: rgba(255,255,255,0.86);
-    --panel-muted: rgba(255,255,255,0.62);
-
-    /* Blog / editorial fonts (loaded in index.html) */
-    --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;
+    /* Type */
+    --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     --font-serif: "IBM Plex Serif", ui-serif, Georgia, "Times New Roman", Times, serif;
     --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 
+    /* Ink (text on dark) */
     --ink: rgba(255,255,255,0.92);
-    --ink-muted: rgba(255,255,255,0.72);
-    --ink-faint: rgba(255,255,255,0.55);
+    --ink-mid: rgba(255,255,255,0.80);
+    --ink-muted: rgba(255,255,255,0.62);
+    --ink-faint: rgba(255,255,255,0.46);
 
-    /* “gravity” gradient: heavier at top */
-    --card-top: rgba(18, 18, 26, 0.92);
-    --card-mid: rgba(12, 12, 18, 0.84);
-    --card-bot: rgba(10, 10, 16, 0.78);
-}
+    /* Accent — pulled from the fractal palette (orange / gold) */
+    --accent: #f28c1f;
+    --accent-soft: rgba(242,140,31,0.70);
+    --accent-faint: rgba(242,140,31,0.35);
 
-body{
-    margin:0;
-    background:#000;
-    overflow:hidden;
-    touch-action:none;
-}
+    /* Chips / floating controls */
+    --chip-bg: rgba(0,0,0,0.35);
+    --chip-border: rgba(255,255,255,0.18);
+    --chip-hover: rgba(255,255,255,0.10);
+    --chip-active: rgba(255,255,255,0.14);
 
-/* Stage: JS sets width/height to match active variant aspect */
-#stage{
-    position:absolute;
-    top:50%;
-    left:50%;
-    transform:translate(-50%, -50%);
-}
+    /* Window */
+    --win-top: rgba(18,18,26,0.94);
+    --win-mid: rgba(12,12,18,0.88);
+    --win-bot: rgba(10,10,16,0.84);
+    --win-border: rgba(255,255,255,0.14);
+    --hairline: rgba(255,255,255,0.10);
 
-/* Image layers */
-.layer{
-    position:absolute;
-    inset:0;
-    width:100%;
-    height:100%;
-    transform-origin:50% 50%;
-    will-change:transform, opacity;
-    user-select:none;
-    -webkit-user-drag:none;
-    image-rendering:auto;
-    object-fit:contain;
-    background:#000; /* prevents “transparent” flash */
+    /* Radii */
+    --radius-win: 16px;
+    --radius-ctl: 10px;
+    --radius-chip: 999px;
+    --radius-sm: 6px;
+
+    /* Control widgets (§5, §16) — one size system for every floating control:
+       48 = 36 item + 2×5 padding + 2×1 border. */
+    --ctl-h: 48px;
+    --ctl-item: 36px;
+    --ctl-pad: 5px;
+    --ctl-gap: 4px;
+    --ctl-font: 11px;
+    --edge: 16px;     /* viewport inset for widgets; 12px in mobile layout (§16) */
+
+    /* Reading measure inside the info window */
+    --measure: 62ch;
 }
 
 /* =========================
-   Reticle overlay (center marker)
+   2. Base / resets
    ========================= */
-#reticle{
-    position:absolute;
-    inset:0;
-    display:grid;
-    place-items:center;
-    pointer-events:none;
-    opacity:0;
-    transform:scale(0.985);
-    transition: opacity 280ms ease, transform 280ms ease;
-    z-index:5; /* above images */
-}
-#reticle.visible{
-    opacity:1;
-    transform:scale(1);
-}
-#reticle .reticle-ring{
-    width:56px;
-    height:56px;
-    border-radius:999px;
-    border:1px solid rgba(255,255,255,0.55);
-    box-shadow:0 0 0 1px rgba(0,0,0,0.35);
-}
-#reticle .reticle-dot{
-    position:absolute;
-    width:6px;
-    height:6px;
-    border-radius:999px;
-    background:rgba(255,255,255,0.75);
-    box-shadow:0 0 0 2px rgba(0,0,0,0.35);
-}
-#reticle .reticle-line{
-    position:absolute;
-    background:rgba(255,255,255,0.65);
-    box-shadow:0 0 0 1px rgba(0,0,0,0.25);
-}
-#reticle .reticle-h{
-    height:1px;
-    width:min(44%, 260px);
-}
-#reticle .reticle-v{
-    width:1px;
-    height:min(44%, 260px);
-}
-@media (max-width:420px){
-    #reticle .reticle-ring{ width:46px; height:46px; }
-    #reticle .reticle-h{ width:min(52%, 220px); }
-    #reticle .reticle-v{ height:min(52%, 220px); }
+*, *::before, *::after{ box-sizing: border-box; }
+
+html, body{ height: 100%; }
+
+body{
+    margin: 0;
+    background: #000;
+    overflow: hidden;
+    touch-action: none;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
 }
 
-/* HUD */
-#hud{
-    position:fixed;
-    left:0;
-    right:0;
-    bottom:18px;
-    display:flex;
-    justify-content:center;
-    pointer-events:none;
+button{
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+::selection{ background: var(--accent-faint); }
+
+/* =========================
+   3. Stage & image layers
+   ========================= */
+#stage{
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+}
+
+.layer{
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform-origin: 50% 50%;
+    will-change: transform, opacity;
+    user-select: none;
+    -webkit-user-drag: none;
+    image-rendering: auto;
+    object-fit: contain;
+    background: #000; /* prevents "transparent" flash between frames */
+}
+
+/* =========================
+   4. Reticle overlay (center marker)
+   ========================= */
+#reticle{
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    opacity: 0;
+    transform: scale(0.985);
+    transition: opacity 280ms ease, transform 280ms ease;
+    z-index: 5;
+}
+#reticle.visible{
+    opacity: 1;
+    transform: scale(1);
+}
+#reticle .reticle-ring{
+    width: 56px;
+    height: 56px;
+    border-radius: var(--radius-chip);
+    border: 1px solid rgba(255,255,255,0.55);
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.35);
+}
+#reticle .reticle-dot{
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-chip);
+    background: rgba(255,255,255,0.75);
+    box-shadow: 0 0 0 2px rgba(0,0,0,0.35);
+}
+#reticle .reticle-line{
+    position: absolute;
+    background: rgba(255,255,255,0.65);
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.25);
+}
+#reticle .reticle-h{ height: 1px; width: min(44%, 260px); }
+#reticle .reticle-v{ width: 1px; height: min(44%, 260px); }
+
+@media (max-width: 420px){
+    #reticle .reticle-ring{ width: 46px; height: 46px; }
+    #reticle .reticle-h{ width: min(52%, 220px); }
+    #reticle .reticle-v{ height: min(52%, 220px); }
+}
+
+/* =========================
+   5. Control widgets — shared chrome
+   (every floating control is a [data-widget]; sizes from §1 --ctl-*;
+    hold-to-move lives in widgets.js, its states in §16)
+   ========================= */
+[data-widget]{
+    position: fixed;
+    z-index: 46;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none; /* iOS long-press "Save image" on the avatar */
+    touch-action: none;
+    transition: scale 140ms ease, box-shadow 140ms ease;
+}
+
+#location-menu,
+#lang-menu,
+#action-menu,
+#dock-menu{
+    display: flex;
+    align-items: center;
+    gap: var(--ctl-gap);
+    padding: var(--ctl-pad);
+    border-radius: var(--radius-chip);
+    border: 1px solid var(--chip-border);
+    background: var(--chip-bg);
+    color: var(--ink-mid);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+
     font-family: var(--font-mono);
-    color:var(--hud-fg);
-    text-transform:uppercase;
-    letter-spacing:1.5px;
-    font-size:14px;
-    z-index:20;
+    font-size: var(--ctl-font);
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
 }
-/* HUD progress bar (subtle, bar only) */
-#hud .pill{
-    padding:10px 12px;
+
+.loc-item,
+.lang-item,
+.action-item,
+.dock-item{
+    height: var(--ctl-item);
+    min-width: var(--ctl-item);
+    padding: 0 12px;
+    display: grid;
+    place-items: center;
+    border: 1px solid transparent;
+    border-radius: var(--radius-chip);
+    color: rgba(255,255,255,0.82);
+    white-space: nowrap;
+    transition: background 120ms ease, border-color 120ms ease,
+                color 120ms ease, transform 120ms ease;
 }
+/* Square items */
+.lang-item,
+.action-item{ width: var(--ctl-item); padding: 0; }
+
+.loc-item:hover, .lang-item:hover, .action-item:hover, .dock-item:hover{ background: var(--chip-hover); }
+.loc-item:active, .lang-item:active, .action-item:active, .dock-item:active{ transform: scale(0.98); }
+.loc-item:focus-visible, .lang-item:focus-visible, .action-item:focus-visible, .dock-item:focus-visible{
+    outline: 2px solid rgba(255,255,255,0.30);
+    outline-offset: 2px;
+}
+.loc-item.active,
+.lang-item.active{
+    background: var(--chip-active);
+    border-color: rgba(255,255,255,0.18);
+    color: var(--ink);
+}
+
+.action-item{ color: rgba(255,255,255,0.90); }
+#btn-in, #btn-out{ font-size: 18px; line-height: 1; letter-spacing: 0; }
+#btn-info{ font-size: 13px; line-height: 1; letter-spacing: 0; text-transform: none; }
+
+/* Orientation picked by where a widget was dropped (widgets.js sets
+   [data-orient]); without it the defaults in §6/§16 hold. ID + attribute
+   out-ranks those ID-only rules, the §16 media query included. Vertical
+   stretches items to one width (location names differ in length). */
+:is(#location-menu, #lang-menu, #action-menu, #dock-menu)[data-orient="h"]{
+    flex-direction: row;
+    align-items: center;
+}
+:is(#location-menu, #lang-menu, #action-menu, #dock-menu)[data-orient="v"]{
+    flex-direction: column;
+    align-items: stretch;
+    /* A full pill radius turns a wide column into an oval; follow the
+       item ends instead (still a capsule on narrow columns like zoom). */
+    border-radius: calc(var(--ctl-item) / 2 + var(--ctl-pad) + 1px);
+}
+
+/* Window dock — one item per minimized window; hidden while empty.
+   ([hidden] must be restated: the pill rule above sets display:flex.) */
+#dock-menu[hidden]{ display: none; }
+.dock-item{
+    display: flex;
+    gap: 8px;
+    max-width: 200px;
+}
+.dock-item > span:last-child{
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.dock-item .dot{
+    flex: 0 0 auto;
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-chip);
+    background: var(--accent-soft);
+}
+
+/* =========================
+   6. Widget default positions — desktop
+   (mobile overrides in §16; a moved widget gets inline left/top from widgets.js)
+   ========================= */
+#location-menu{
+    top: calc(var(--edge) + env(safe-area-inset-top, 0px));
+    left: 50%;
+    transform: translateX(-50%);
+}
+#lang-menu{
+    top: calc(var(--edge) + env(safe-area-inset-top, 0px));
+    right: calc(var(--edge) + var(--ctl-h) + 8px + env(safe-area-inset-right, 0px));
+}
+#btn-about{
+    top: calc(var(--edge) + env(safe-area-inset-top, 0px));
+    right: calc(var(--edge) + env(safe-area-inset-right, 0px));
+}
+#action-menu{
+    flex-direction: column;
+    right: calc(var(--edge) + env(safe-area-inset-right, 0px));
+    bottom: calc(var(--edge) + env(safe-area-inset-bottom, 0px));
+}
+#dock-menu{
+    left: calc(var(--edge) + env(safe-area-inset-left, 0px));
+    bottom: calc(var(--edge) + env(safe-area-inset-bottom, 0px));
+}
+
+/* =========================
+   7. (merged into §5/§6 — number kept so later sections don't renumber)
+   ========================= */
+
+/* =========================
+   8. About launcher (portrait miniature)
+   ========================= */
+#btn-about{
+    display: block;
+    border-radius: var(--radius-chip);
+}
+#btn-about:focus-visible{ outline: 2px solid rgba(255,255,255,0.30); outline-offset: 3px; }
+
+.about-avatar{
+    display: block;
+    width: var(--ctl-h);
+    height: var(--ctl-h);
+    border-radius: var(--radius-chip);
+    overflow: hidden;
+    border: 1px solid var(--chip-border);
+    background: var(--chip-bg);
+    box-shadow: 0 4px 18px rgba(0,0,0,0.45);
+    transition: transform 140ms ease, border-color 140ms ease;
+}
+.about-avatar img{
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    -webkit-user-drag: none;
+}
+#btn-about:hover .about-avatar,
+#btn-about:focus-visible .about-avatar{
+    transform: scale(1.08);
+    border-color: var(--accent-faint);
+}
+
+/* Name pill sliding out to the left of the avatar */
+.about-label{
+    position: absolute;
+    right: calc(100% + 10px);
+    top: 50%;
+    transform: translateY(-50%) translateX(6px);
+    opacity: 0;
+    pointer-events: none;
+    white-space: nowrap;
+
+    padding: 8px 12px;
+    border-radius: var(--radius-chip);
+    border: 1px solid var(--chip-border);
+    background: var(--chip-bg);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+
+    color: var(--ink-mid);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+
+    transition: opacity 140ms ease, transform 140ms ease;
+}
+#btn-about:hover .about-label,
+#btn-about:focus-visible .about-label{
+    opacity: 1;
+    transform: translateY(-50%) translateX(0);
+}
+
+@media (prefers-reduced-motion: reduce){
+    .about-avatar, .about-label{ transition: none; }
+}
+
+/* =========================
+   9. HUD progress
+   ========================= */
+#hud{
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 18px;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 20;
+}
+#hud .pill{ padding: 10px 12px; }
 
 .hud-progress{
     width: min(260px, 52vw);
     height: 6px;
-    border-radius: 999px;
+    border-radius: var(--radius-chip);
     overflow: hidden;
-
     background: rgba(255,255,255,0.08);
     border: 1px solid rgba(255,255,255,0.12);
 }
@@ -141,813 +405,704 @@ body{
 .hud-progress-fill{
     height: 100%;
     width: 0%;
-    border-radius: 999px;
-    background: rgba(255,255,255,0.45);
+    border-radius: var(--radius-chip);
+    background: var(--accent-soft);
     transition: width 120ms linear;
 }
 
+/* Set by JS while the next frame is still downloading */
+.hud-progress.buffering .hud-progress-fill{
+    animation: hudPulse 900ms ease-in-out infinite;
+}
+@keyframes hudPulse{
+    0%, 100%{ opacity: 0.35; }
+    50%{ opacity: 0.85; }
+}
+
 @media (prefers-reduced-motion: reduce){
-    .hud-progress-fill{ transition:none; }
-}
-
-/* Top menu */
-#topbar{
-    position:fixed;
-    top:16px;
-    left:16px;
-    right:16px;
-    z-index:45;
-    pointer-events:none;
-    display:flex;
-    align-items:center;
-    justify-content:center;
-}
-#location-menu{
-    pointer-events:auto;
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-
-    padding:8px 10px;
-    border-radius:999px;
-    border:1px solid var(--btn-border);
-    background:rgba(0,0,0,0.35);
-    color:rgba(255,255,255,0.85);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-
-    font-family: var(--font-mono);
-    letter-spacing:1.2px;
-    text-transform:uppercase;
-    font-size:12px;
-    user-select:none;
-}
-.loc-item{
-    border:1px solid transparent;
-    padding:8px 10px;
-    border-radius:999px;
-    cursor:pointer;
-    background:transparent;
-    color:rgba(255,255,255,0.82);
-    transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
-}
-.loc-item:hover{ background:rgba(255,255,255,0.10); }
-.loc-item:active{ transform:scale(0.98); }
-.loc-item.active{
-    background:rgba(255,255,255,0.14);
-    border-color:rgba(255,255,255,0.18);
-    color:rgba(255,255,255,0.92);
+    .hud-progress-fill{ transition: none; animation: none !important; }
 }
 
 /* =========================
-   NEW: Left action menu (slimmer)
-   + / − / i stacked vertically
+   10. Windows — shared chrome (info + about)
    ========================= */
-#actionbar{
-    position:fixed;
-    left: calc(16px + env(safe-area-inset-left, 0px));
-    top: 50%;
-    transform: translateY(-50%);
-    z-index:46;
-    pointer-events:none;
+.win-panel{
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: none;
+    pointer-events: none; /* clicks pass through to the fractal around the window */
 }
+.win-panel.open{ display: block; }
 
-#action-menu{
-    pointer-events:auto;
-    display:flex;
-    flex-direction:column;
-    align-items:center;
-    gap:4px;                    /* slimmer than before */
-
-    padding:8px 8px;            /* match top menu vibe */
-    border-radius:999px;
-    border:1px solid var(--btn-border);
-    background:rgba(0,0,0,0.35);
-    color:rgba(255,255,255,0.85);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-
-    font-family: var(--font-mono);
-    letter-spacing:1.0px;       /* slightly less loud */
-    text-transform:uppercase;    /* keep global style */
-    font-size:12px;
-    user-select:none;
-}
-
-.action-item{
-    width:40px;                 /* slimmer */
-    height:40px;                /* slimmer */
-    border-radius:999px;
-    border:1px solid transparent;
-    display:grid;
-    place-items:center;
-
-    cursor:pointer;
-    background:transparent;
-    color:rgba(255,255,255,0.90);
-
-    transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
-    -webkit-tap-highlight-color:transparent;
-}
-.action-item:hover{ background:rgba(255,255,255,0.10); }
-.action-item:active{ transform:scale(0.98); }
-.action-item.active{
-    background:rgba(255,255,255,0.14);
-    border-color:rgba(255,255,255,0.18);
-    color:rgba(255,255,255,0.95);
-}
-
-/* + and − */
-#btn-in, #btn-out{
-    font-size:18px;
-    line-height:1;
-}
-
-/* IMPORTANT: force lowercase i even though menu is uppercase */
-#btn-info{
-    font-size:13px;
-    line-height:1;
-    text-transform:none;        /* keeps 'i' as 'i' */
-    letter-spacing:0;           /* looks cleaner for single letter */
-}
-
-/* If you still have old elements around, hide them */
-#controls{ display:none !important; }
-#info-toggle{ display:none !important; }
-
-/* Info panel */
-#info-panel{
-    position:fixed;
-    inset:0;
-    z-index:60;
-    display:none;
-    pointer-events:none;
-}
-#info-panel.open{
-    display:block;
-    pointer-events:auto;
-}
-#info-backdrop{
-    position:absolute;
-    inset:0;
-    background:rgba(0,0,0,0.45);
+/* Backdrop only exists in mobile sheet mode (see §13) */
+.win-backdrop{
+    position: absolute;
+    inset: 0;
+    background: rgba(0,0,0,0.45);
     backdrop-filter: blur(2px);
     -webkit-backdrop-filter: blur(2px);
+    pointer-events: auto;
+    display: none;
 }
 
-/* Card feels more editorial / “paper-like”, with top-to-bottom weight */
-#info-card{
-    position:absolute;
-    top:16px;
-    left:16px;
-    right:16px;
-    margin:0 auto;
+.win-card{
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
 
-    max-width:920px;
-    max-height:calc(100vh - 32px);
+    width: min(680px, calc(100vw - 48px));
+    height: auto;
+    max-height: min(78dvh, 720px);
 
-    background: linear-gradient(180deg, var(--card-top) 0%, var(--card-mid) 46%, var(--card-bot) 100%);
-    border: 1px solid rgba(255,255,255,0.14);
-    border-radius: 20px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    pointer-events: auto;
+
+    background: linear-gradient(180deg, var(--win-top) 0%, var(--win-mid) 46%, var(--win-bot) 100%);
+    border: 1px solid var(--win-border);
+    border-radius: var(--radius-win);
     box-shadow:
-            0 18px 60px rgba(0,0,0,0.55),
-            0 0 0 1px rgba(0,0,0,0.25) inset;
-
-    overflow:hidden;
-    display:flex;
-    flex-direction:column;
+        0 18px 60px rgba(0,0,0,0.55),
+        0 0 0 1px rgba(0,0,0,0.25) inset;
 }
 
-/* Optional subtle grain (very light, still subtle) */
-#info-card::before{
-    content:"";
-    position:absolute;
-    inset:0;
-    pointer-events:none;
-    opacity:0.06;
-    background:
-            repeating-linear-gradient(
-                    0deg,
-                    rgba(255,255,255,0.25) 0px,
-                    rgba(255,255,255,0.25) 1px,
-                    rgba(255,255,255,0.00) 2px,
-                    rgba(255,255,255,0.00) 5px
-            );
+/* Subtle grain */
+.win-card::before{
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.06;
+    background: repeating-linear-gradient(
+        0deg,
+        rgba(255,255,255,0.25) 0px,
+        rgba(255,255,255,0.25) 1px,
+        rgba(255,255,255,0.00) 2px,
+        rgba(255,255,255,0.00) 5px
+    );
     mix-blend-mode: overlay;
 }
 
-/* Header: stronger “masthead” */
-#info-header{
-    display:flex;
-    align-items:center;
-    justify-content:space-between;
-    gap:12px;
+/* Title bar — doubles as the drag handle on desktop */
+.win-header{
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
 
-    padding:16px 16px 14px 18px;
-    border-bottom: 1px solid rgba(255,255,255,0.10);
+    padding: 10px 10px 10px 16px;
+    border-bottom: 1px solid var(--hairline);
     background: linear-gradient(180deg, rgba(0,0,0,0.18), rgba(0,0,0,0));
+
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
 }
 
-#info-title{
+.win-title{
     color: var(--ink);
-    font-family: var(--font-sans);
     font-size: 13px;
     letter-spacing: 0.2px;
-    text-transform: none;
-    opacity: 0.95;
-
-    display:flex;
-    align-items:center;
-    gap:10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    white-space: nowrap;
 }
-
-/* Make the dot feel like an “accent” */
-#info-title .dot{
-    width:8px;
-    height:8px;
-    border-radius:999px;
-    background: rgba(255,255,255,0.75);
+.win-title .dot{
+    width: 8px;
+    height: 8px;
+    border-radius: var(--radius-chip);
+    background: var(--accent-soft);
     box-shadow: 0 0 0 2px rgba(0,0,0,0.30);
 }
 
-#info-close{
-    width:38px;
-    height:38px;
-    border-radius:12px;
-    border: 1px solid rgba(255,255,255,0.18);
-    background: rgba(255,255,255,0.07);
-    color:rgba(255,255,255,0.86);
-    cursor:pointer;
-
-    display:grid;
-    place-items:center;
-
-    font-size:18px;
-    line-height:1;
-    user-select:none;
-    -webkit-tap-highlight-color:transparent;
+.win-controls{
+    display: flex;
+    align-items: center;
+    gap: 6px;
 }
-#info-close:hover{ background: rgba(255,255,255,0.12); }
-#info-close:active{ transform:scale(0.98); }
+.win-controls button{
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-ctl);
+    border: 1px solid rgba(255,255,255,0.14);
+    background: rgba(255,255,255,0.06);
+    color: rgba(255,255,255,0.84);
+    display: grid;
+    place-items: center;
+    font-size: 15px;
+    line-height: 1;
+    user-select: none;
+}
+.win-controls button:hover{ background: rgba(255,255,255,0.12); }
+.win-controls button:active{ transform: scale(0.97); }
+.win-controls button:focus-visible{ outline: 2px solid rgba(255,255,255,0.30); outline-offset: 2px; }
+.win-close:hover{ background: rgba(255,96,96,0.22); }
 
-/* Content reading layout */
-#info-content{
-    padding: 18px 22px 22px 22px;
-    overflow:auto;
+/* Resize grip (bottom-right corner) */
+.win-resize{
+    position: absolute;
+    right: 3px;
+    bottom: 3px;
+    width: 20px;
+    height: 20px;
+    cursor: nwse-resize;
+    touch-action: none;
+    opacity: 0.55;
+    background: repeating-linear-gradient(
+        -45deg,
+        transparent 0 4px,
+        rgba(255,255,255,0.35) 4px 5px
+    );
+    clip-path: polygon(100% 0, 100% 100%, 0 100%);
+    border-bottom-right-radius: calc(var(--radius-win) - 4px);
+}
+.win-resize:hover{ opacity: 1; }
 
+/* =========================
+   11. Windows — content typography
+   ========================= */
+.win-content{
+    flex: 1 1 auto;
+    min-height: 0;   /* lets a flex child actually scroll */
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+
+    padding: 22px 26px;
     color: var(--ink);
-    font-family: var(--font-sans);
     font-size: 16px;
-    line-height: 1.7;
+    line-height: 1.68;
+
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255,255,255,0.25) transparent;
+}
+.win-content::-webkit-scrollbar{ width: 10px; }
+.win-content::-webkit-scrollbar-thumb{
+    background: rgba(255,255,255,0.18);
+    border-radius: var(--radius-chip);
+    border: 3px solid transparent;
+    background-clip: content-box;
+}
+.win-content::-webkit-scrollbar-track{ background: transparent; }
+
+/* One reading column, book-like. The measure sits on the section (16px
+   context) so headings and body text share the same left edge — putting it
+   on the children would center each at its own font-relative ch width. */
+.info-step,
+.about-body{
+    max-width: var(--measure);
+    margin-left: auto;
+    margin-right: auto;
 }
 
-/* Reduce indentation */
-#info-content > *{
-    max-width: 86ch;
-    width: 100%;
-    margin-left: 0;
-    margin-right: 0;
-}
-
-/* Headline */
-#info-content h2{
+.win-content h2{
     font-family: var(--font-serif);
     font-weight: 700;
-    font-size: clamp(26px, 3.2vw, 40px);
+    font-size: clamp(26px, 3.2vw, 36px);
     line-height: 1.12;
-    letter-spacing: -0.6px;
-    margin: 4px 0 12px 0;
+    letter-spacing: -0.5px;
+    text-wrap: balance;
+    margin: 4px auto 12px;
     color: rgba(255,255,255,0.96);
     text-shadow: 0 10px 30px rgba(0,0,0,0.45);
 }
 
-/* Lead under H2 */
-#info-content h2 + p{
-    font-size: 17px;
-    line-height: 1.65;
-    color: var(--ink-muted);
-    margin-top: -2px;
+/* Lead paragraph under the headline */
+.win-content h2 + p{
+    font-size: 17.5px;
+    line-height: 1.62;
+    color: var(--ink-mid);
     margin-bottom: 14px;
 }
 
-/* H3: bigger, bolder, flush-left */
-#info-content h3{
+.win-content h3{
     font-family: var(--font-serif);
     font-weight: 700;
-    font-size: clamp(18px, 1.6vw, 24px);
+    font-size: clamp(19px, 1.6vw, 24px);
     line-height: 1.18;
     letter-spacing: -0.2px;
-    text-transform: none;
-
-    margin: 26px 0 10px 0;
+    text-wrap: balance;
+    margin: 8px auto 12px;
+    padding-top: 18px;
     color: rgba(255,255,255,0.95);
     position: relative;
-    padding-top: 18px;
-    text-shadow: 0 10px 26px rgba(0,0,0,0.35);
 }
-
-/* Divider above H3 */
-#info-content h3::before{
-    content:"";
-    position:absolute;
-    left:0;
-    right:0;
-    top:0;
-    height:1px;
+.win-content h3::before{
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 1px;
     background: linear-gradient(90deg,
-    rgba(255,255,255,0.22),
-    rgba(255,255,255,0.10),
-    rgba(255,255,255,0.00)
+        var(--accent-faint),
+        rgba(255,255,255,0.10),
+        rgba(255,255,255,0.00)
     );
 }
 
-/* Paragraphs */
-#info-content p{
-    color: rgba(255,255,255,0.84);
-    margin: 0 0 12px 0;
+.win-content p{
+    color: var(--ink-mid);
+    margin: 0 auto 12px;
+    hyphens: auto;
+    text-wrap: pretty;
 }
 
-/* Muted */
-#info-content .muted{
-    color: var(--ink-faint);
-}
+.win-content .muted{ color: var(--ink-faint); }
+.win-content .tip{ margin-top: 14px; }
 
-/* Lists */
-#info-content ul{
-    margin: 10px 0 16px 0;
+.win-content ul{
+    margin: 10px auto 16px;
     padding-left: 18px;
 }
-#info-content li{
+.win-content li{
     margin: 8px 0;
-    color: rgba(255,255,255,0.82);
+    color: var(--ink-mid);
+    hyphens: auto;
 }
+.win-content li::marker{ color: var(--accent-soft); }
 
-/* Code */
-#info-content code{
+/* Keys and inline code */
+.win-content kbd{
+    font-family: var(--font-mono);
+    font-size: 0.85em;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.16);
+    border-bottom-width: 2px;
+    padding: 2px 7px;
+    border-radius: var(--radius-sm);
+    color: var(--ink);
+    white-space: nowrap;
+}
+.win-content code{
     font-family: var(--font-mono);
     font-size: 0.92em;
     background: rgba(255,255,255,0.08);
     border: 1px solid rgba(255,255,255,0.12);
-    padding: 3px 8px;
-    border-radius: 999px;
-    color: rgba(255,255,255,0.92);
+    padding: 2px 7px;
+    border-radius: var(--radius-sm);
+    color: var(--ink);
 }
 
-/* Blockquote */
-#info-content blockquote{
-    margin: 16px 0;
+.win-content blockquote{
+    margin: 16px auto;
     padding: 12px 14px;
-    border-left: 3px solid rgba(255,255,255,0.28);
+    border-left: 3px solid var(--accent-faint);
     background: rgba(255,255,255,0.06);
-    border-radius: 14px;
-    color: rgba(255,255,255,0.78);
+    border-radius: var(--radius-ctl);
+    color: var(--ink-mid);
 }
 
-/* =========================
-   INFO: step-by-step story
-   ========================= */
-
-.info-step{ display:none; }
-.info-step.active{
-    display:block;
-    animation: infoStepIn 160ms ease;
-}
-@keyframes infoStepIn{
-    from{ opacity:0; transform: translateY(6px); }
-    to  { opacity:1; transform: translateY(0); }
-}
-@media (prefers-reduced-motion: reduce){
-    .info-step.active{ animation:none; }
-}
-
-/* Sticky bottom nav inside the scroll area */
-.info-nav{
-    position: sticky;
-    bottom: 0;
-
-    /* pull to edges of #info-content (because #info-content has padding) */
-    margin: 18px -22px -8px -22px;
-    padding: 14px 22px 12px 22px;
-
-    display:flex;
-    align-items:center;
-    justify-content:space-between;
-    gap:12px;
-
-    background: linear-gradient(
-            180deg,
-            rgba(0,0,0,0.00) 0%,
-            rgba(10,10,16,0.55) 35%,
-            rgba(10,10,16,0.80) 100%
-    );
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-
-    border-top: 1px solid rgba(255,255,255,0.10);
-}
-
-.info-nav-counter{
-    font-family: var(--font-mono);
-    font-size: 12px;
-    letter-spacing: 1px;
-    text-transform: uppercase;
-    color: rgba(255,255,255,0.78);
-    user-select:none;
-}
-
-.info-nav-btn{
-    width: 44px;
-    height: 44px;
-    border-radius: 999px;
-
-    border:1px solid var(--btn-border);
-    background: rgba(0,0,0,0.35);
-    color: rgba(255,255,255,0.88);
-
-    display:grid;
-    place-items:center;
-
-    cursor:pointer;
-    user-select:none;
-    -webkit-tap-highlight-color:transparent;
-
-    transition: background 120ms ease, transform 120ms ease, opacity 120ms ease;
-}
-.info-nav-btn:hover{ background: rgba(255,255,255,0.10); }
-.info-nav-btn:active{ transform: scale(0.98); }
-.info-nav-btn[disabled]{
-    opacity:0.35;
-    cursor:default;
-    pointer-events:none;
-}
-/* =========================
-   INFO: step-by-step story
-   ========================= */
-
-.info-step{ display:none; }
-.info-step.active{
-    display:block;
-    animation: infoStepIn 160ms ease;
-}
-@keyframes infoStepIn{
-    from{ opacity:0; transform: translateY(6px); }
-    to  { opacity:1; transform: translateY(0); }
-}
-@media (prefers-reduced-motion: reduce){
-    .info-step.active{ animation:none; }
-}
-
-/* Sticky bottom nav inside the scroll area */
-.info-nav{
-    position: sticky;
-    bottom: 0;
-
-    /* pull to edges of #info-content (because #info-content has padding) */
-    margin: 18px -22px -8px -22px;
-    padding: 14px 22px 12px 22px;
-
-    display:flex;
-    align-items:center;
-    justify-content:space-between;
-    gap:12px;
-
-    background: linear-gradient(
-            180deg,
-            rgba(0,0,0,0.00) 0%,
-            rgba(10,10,16,0.55) 35%,
-            rgba(10,10,16,0.80) 100%
-    );
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-
-    border-top: 1px solid rgba(255,255,255,0.10);
-}
-
-.info-nav-counter{
-    font-family: var(--font-mono);
-    font-size: 12px;
-    letter-spacing: 1px;
-    text-transform: uppercase;
-    color: rgba(255,255,255,0.78);
-    user-select:none;
-}
-
-.info-nav-btn{
-    width: 44px;
-    height: 44px;
-    border-radius: 999px;
-
-    border:1px solid var(--btn-border);
-    background: rgba(0,0,0,0.35);
-    color: rgba(255,255,255,0.88);
-
-    display:grid;
-    place-items:center;
-
-    cursor:pointer;
-    user-select:none;
-    -webkit-tap-highlight-color:transparent;
-
-    transition: background 120ms ease, transform 120ms ease, opacity 120ms ease;
-}
-.info-nav-btn:hover{ background: rgba(255,255,255,0.10); }
-.info-nav-btn:active{ transform: scale(0.98); }
-.info-nav-btn[disabled]{
-    opacity:0.35;
-    cursor:default;
-    pointer-events:none;
-}
-
-/* =========================================================
-   INFO PANEL — mobile bottom padding + link styling
-   Paste at END of styles.css
-   ========================================================= */
-
-/* Give the card a bit more usable height on phones (account for safe-area) */
-#info-card{
-    max-height: calc(100vh - 32px - env(safe-area-inset-bottom, 0px));
-}
-
-/* Make sure the scroll area has enough bottom breathing room on mobile.
-   (If you have a bottom step-nav inside the card, this prevents overlap.) */
-#info-content{
-    padding-bottom: calc(22px + env(safe-area-inset-bottom, 0px) + 64px); /* 64px = room for bottom controls */
-    -webkit-overflow-scrolling: touch;
-}
-
-/* Tighten on smaller screens + add safe-area aware insets */
-@media (max-width: 520px){
-    #info-card{
-        top: 12px;
-        left: 12px;
-        right: 12px;
-        max-height: calc(100vh - 24px - env(safe-area-inset-bottom, 0px));
-        border-radius: 18px;
-    }
-
-    #info-content{
-        padding: 16px 16px calc(18px + env(safe-area-inset-bottom, 0px) + 72px) 16px;
-    }
-}
-
-/* Optional: if you implemented a bottom nav inside info-card (recommended)
-   e.g. <div id="info-nav"> ... </div> */
-#info-nav{
-    position: sticky;
-    bottom: 0;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-
-    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)) 12px;
-
-    background: linear-gradient(180deg,
-    rgba(0,0,0,0.00) 0%,
-    rgba(0,0,0,0.22) 35%,
-    rgba(0,0,0,0.34) 100%);
-    border-top: 1px solid rgba(255,255,255,0.10);
-
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-}
-
-/* =========================================================
-   LINKS — clean, non-blue, “editorial” style
-   (Only inside the info panel content)
-   ========================================================= */
-#info-content a,
-#info-content a:visited{
+/* Links — editorial, no blue */
+.win-content a,
+.win-content a:visited{
     color: rgba(255,255,255,0.90);
     text-decoration: underline;
-    text-decoration-color: rgba(255,255,255,0.34);
+    text-decoration-color: var(--accent-faint);
     text-underline-offset: 3px;
     text-decoration-thickness: 1px;
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
+    /* The padding gives the hover pill breathing room; the matching negative
+       margin keeps it out of the layout, so adjacent punctuation still hugs
+       the text ("Michal Filípek." not "Michal Filípek ."). */
     padding: 0 2px;
+    margin: 0 -2px;
     transition: background 140ms ease, color 140ms ease, text-decoration-color 140ms ease;
 }
-
-#info-content a:hover{
+.win-content a:hover{
     color: rgba(255,255,255,0.98);
     background: rgba(255,255,255,0.07);
-    text-decoration-color: rgba(255,255,255,0.55);
+    text-decoration-color: var(--accent-soft);
 }
-
-#info-content a:active{
-    background: rgba(255,255,255,0.10);
-}
-
-#info-content a:focus-visible{
+.win-content a:active{ background: rgba(255,255,255,0.10); }
+.win-content a:focus-visible{
     outline: 2px solid rgba(255,255,255,0.28);
     outline-offset: 3px;
 }
 
-/* =========================================================
-   INFO PANEL — better mobile padding + proper footer nav
-   Paste at END of styles.css
-   ========================================================= */
-
-/* Reset the “fake space” technique (override any earlier rule) */
-#info-content{
-    padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)) !important;
-    -webkit-overflow-scrolling: touch;
+/* A real <button> that reads as an inline link — it opens a window rather
+   than navigating, so it must not be an <a>. Matches the link styling above. */
+.win-content .link-inline{
+    font: inherit;
+    color: rgba(255,255,255,0.90);
+    background: none;
+    border: 0;
+    padding: 0 2px;
+    margin: 0 -2px; /* see .win-content a — hover pill without a layout gap */
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-color: var(--accent-faint);
+    text-underline-offset: 3px;
+    text-decoration-thickness: 1px;
+    border-radius: var(--radius-sm);
+    transition: background 140ms ease, color 140ms ease, text-decoration-color 140ms ease;
+}
+.win-content .link-inline:hover{
+    color: rgba(255,255,255,0.98);
+    background: rgba(255,255,255,0.07);
+    text-decoration-color: var(--accent-soft);
+}
+.win-content .link-inline:active{ background: rgba(255,255,255,0.10); }
+.win-content .link-inline:focus-visible{
+    outline: 2px solid rgba(255,255,255,0.28);
+    outline-offset: 3px;
 }
 
-/* Card layout: content scrolls, footer stays visible */
-#info-card{
-    display: flex;
-    flex-direction: column;
-    max-height: calc(100vh - 32px - env(safe-area-inset-bottom, 0px));
+/* Math */
+.win-content .katex-display{
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 6px 0;
+    margin: 14px 0;
+}
+.win-content .katex{ font-size: 1.06em; }
+
+/* Story steps: one at a time */
+.info-step{ display: none; }
+.info-step.active{
+    display: block;
+    animation: infoStepIn 160ms ease;
+}
+@keyframes infoStepIn{
+    from{ opacity: 0; transform: translateY(6px); }
+    to{ opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce){
+    .info-step.active{ animation: none; }
 }
 
-/* Make content area the scroller */
-#info-content{
-    flex: 1 1 auto;
-    overflow: auto;
-}
-
-/* ===== Footer nav (always at bottom) ===== */
+/* =========================
+   12. Info window — footer navigation
+   ========================= */
 #info-nav{
     flex: 0 0 auto;
-
-    /* visually matches your top chip style */
-    border-top: 1px solid rgba(255,255,255,0.10);
+    border-top: 1px solid var(--hairline);
     background: rgba(0,0,0,0.22);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
-
-    /* safe area on iPhone home bar etc */
-    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)) 12px;
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
 }
 
-/* Inner aligns with the same reading column as content,
-   so the right arrow is NOT “too right”. */
-#info-nav .info-nav-inner{
-    max-width: 86ch;
+.info-nav-inner{
+    max-width: var(--measure);
     margin: 0 auto;
     width: 100%;
-
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
 }
 
-/* Buttons look like chips / controls from your UI */
-#info-nav .info-nav-btn{
+.info-nav-btn{
     width: 40px;
     height: 36px;
-    border-radius: 12px;
-
+    border-radius: var(--radius-ctl);
     border: 1px solid rgba(255,255,255,0.18);
     background: rgba(255,255,255,0.07);
     color: rgba(255,255,255,0.88);
-
     font-family: var(--font-mono);
     font-size: 16px;
     line-height: 1;
-
     display: grid;
     place-items: center;
-
-    cursor: pointer;
     user-select: none;
-    -webkit-tap-highlight-color: transparent;
+    transition: background 120ms ease, transform 120ms ease, opacity 120ms ease;
+}
+.info-nav-btn:hover{ background: rgba(255,255,255,0.12); }
+.info-nav-btn:active{ transform: scale(0.98); }
+.info-nav-btn:focus-visible{ outline: 2px solid rgba(255,255,255,0.26); outline-offset: 3px; }
+.info-nav-btn[disabled]{
+    opacity: 0.35;
+    cursor: default;
+    pointer-events: none;
 }
 
-#info-nav .info-nav-btn:hover{
-    background: rgba(255,255,255,0.12);
-}
-#info-nav .info-nav-btn:active{
-    transform: scale(0.98);
-}
-#info-nav .info-nav-btn:focus-visible{
-    outline: 2px solid rgba(255,255,255,0.26);
-    outline-offset: 3px;
-}
-
-/* Optional step text */
-#info-nav .info-nav-meta{
+.info-nav-meta{
     font-family: var(--font-mono);
     font-size: 12px;
     letter-spacing: 1.2px;
     text-transform: uppercase;
-    color: rgba(255,255,255,0.72);
+    color: var(--ink-muted);
     padding: 0 6px;
+    user-select: none;
 }
 
-/* Mobile tweaks: tighter padding */
-@media (max-width: 520px){
-    #info-card{
-        top: 12px;
-        left: 12px;
-        right: 12px;
-        max-height: calc(100vh - 24px - env(safe-area-inset-bottom, 0px));
-    }
-
-    #info-content{
-        padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px)) 16px !important;
-    }
-
-    #info-nav{
-        padding: 9px 10px calc(9px + env(safe-area-inset-bottom, 0px)) 10px;
-    }
-
-    #info-nav .info-nav-btn{
-        width: 38px;
-        height: 34px;
-        border-radius: 11px;
-    }
+/* =========================
+   13. Windows — states + About specifics
+   ========================= */
+.win-card.dragging{
+    user-select: none;
+    cursor: grabbing;
 }
+.win-card.dragging .win-header{ cursor: grabbing; }
 
-/* =========================================================
-   LINKS — keep your nice “editorial” links (no blue)
-   (Only inside #info-content)
-   ========================================================= */
-#info-content a,
-#info-content a:visited{
-    color: rgba(255,255,255,0.90);
-    text-decoration: underline;
-    text-decoration-color: rgba(255,255,255,0.34);
-    text-underline-offset: 3px;
-    text-decoration-thickness: 1px;
-    border-radius: 8px;
-    padding: 0 2px;
-    transition: background 140ms ease, color 140ms ease, text-decoration-color 140ms ease;
-}
+/* Minimized: the whole panel is hidden; its item lives in #dock-menu (§5). */
+.win-panel.minimized{ display: none; }
 
-#info-content a:hover{
-    color: rgba(255,255,255,0.98);
-    background: rgba(255,255,255,0.07);
-    text-decoration-color: rgba(255,255,255,0.55);
-}
-
-#info-content a:active{
-    background: rgba(255,255,255,0.10);
-}
-
-#info-content a:focus-visible{
-    outline: 2px solid rgba(255,255,255,0.28);
-    outline-offset: 3px;
-}
-
-/* =========================================================
-   INFO CARD: always fit viewport + real scrolling for long steps
-   Paste at END of styles.css
-   ========================================================= */
-
-/* Ensure the overlay never causes “page scroll” behind it */
-#info-panel.open{
-    overflow: hidden;
-}
-
-/* Force the card to always fit inside the visible viewport on mobile.
-   100dvh fixes address-bar issues better than 100vh. */
-#info-card{
-    /* override older layout that used left/right + max-height */
-    top: calc(12px + env(safe-area-inset-top, 0px)) !important;
-    bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
-
-    left: 50% !important;
-    right: auto !important;
-    transform: translateX(-50%) !important;
-
-    width: min(920px, calc(100vw - 24px)) !important;
-
+.win-card.maximized{
+    left: 12px !important;
+    top: 12px !important;
+    transform: none !important;
+    width: calc(100vw - 24px) !important;
+    height: calc(100dvh - 24px) !important;
     max-height: none !important;
-    height: auto !important;
+}
 
+/* About window specifics */
+#about-card{
+    width: min(520px, calc(100vw - 48px));
+    max-height: min(70dvh, 640px);
+}
+.about-portrait{
+    display: block;
+    width: min(180px, 55%);
+    height: auto; /* the height="" attribute would otherwise defeat aspect-ratio */
+    aspect-ratio: 1;
+    object-fit: cover;
+    border-radius: var(--radius-chip);
+    margin: 6px auto 18px;
+    border: 1px solid var(--win-border);
+    box-shadow: 0 0 0 2px rgba(0,0,0,0.30), 0 12px 40px rgba(0,0,0,0.45);
+}
+
+/* Motto — a pull quote under the name. Inherits the accent bar, background
+   and padding from `.win-content blockquote` (§11); only the voice changes. */
+.about-body .motto{
+    font-family: var(--font-serif);
+    font-size: 1.06em;
+    line-height: 1.5;
+    font-style: italic;
+    text-wrap: pretty;
+    color: rgba(255,255,255,0.92);
+}
+
+/* Link row at the foot of the bio. Selectors carry an extra element/class
+   over `.win-content ul` / `.win-content li` (§11) so the list reset wins. */
+.win-content ul.about-links{
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    margin: 20px auto 4px;
+    padding: 16px 0 0;
+    border-top: 1px solid var(--win-border);
+}
+.win-content .about-links li{ margin: 0; }
+
+/* =========================
+   14. Responsive — mobile sheet mode
+   (below 720px the window becomes a fixed sheet: no drag/resize/maximize)
+   ========================= */
+@media (max-width: 720px){
+    .win-backdrop{ display: block; }
+
+    /* !important: the sheet must also beat inline px geometry left over
+       from desktop drag/resize (ensureFreeGeometry) when the viewport
+       shrinks under 720px — e.g. DevTools device emulation — otherwise
+       the card can sit entirely offscreen. Importance also out-ranks the
+       #about-card ID sizing, so no per-window override is needed here.
+       (.maximized still wins on shared properties, but its geometry is
+       the same full-viewport sheet.) */
+    .win-card{
+        left: 12px !important;
+        right: 12px !important;
+        top: calc(12px + env(safe-area-inset-top, 0px)) !important;
+        bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+        transform: none !important;
+        width: auto !important;
+        height: auto !important;
+        max-height: none !important;
+    }
+
+    .win-header{ cursor: default; }
+    .win-min, .win-max, .win-resize{ display: none; }
+    .desktop-only{ display: none !important; }
+
+    .win-content{ padding: 18px 16px; }
+
+    #info-nav{ padding: 9px 10px calc(9px + env(safe-area-inset-bottom, 0px)); }
+    .info-nav-btn{ width: 38px; height: 34px; }
+}
+
+
+/* =========================
+   15. Loader & prefetch chip
+   ========================= */
+
+/* Quick-start overlay over the stage: spinner + frame counter, shown until
+   the first GATE_AHEAD frames are decoded (app.js). Cosmetic only — it never
+   blocks input, the outrun clamp does the actual gating. */
+#loader{
+    position: absolute;
+    inset: 0;
+    z-index: 6; /* above image layers + reticle (5), below all fixed chrome */
     display: flex;
     flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+
+    background: rgba(0,0,0,0.55);
+    color: var(--ink-mid);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 260ms ease;
+}
+#loader.visible{ opacity: 1; }
+
+.loader-ring{
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 3px solid var(--accent-faint);
+    border-top-color: var(--accent);
+    animation: loaderSpin 900ms linear infinite;
+}
+@keyframes loaderSpin{
+    to{ transform: rotate(360deg); }
 }
 
-/* Critical: allow the scroll child inside a flex column to actually scroll */
-#info-content{
-    flex: 1 1 auto;
-    min-height: 0;                 /* <-- THIS is the “long content goes out of view” fix */
-    overflow: auto;
-    -webkit-overflow-scrolling: touch;
+/* Background prefetch counter — floats just above the HUD progress pill. */
+#prefetch-chip{
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 56px;
+    z-index: 20;
+
+    padding: 6px 12px;
+    border-radius: var(--radius-chip);
+    border: 1px solid var(--chip-border);
+    background: var(--chip-bg);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+
+    color: var(--ink-muted);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    white-space: nowrap;
+
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 260ms ease;
+}
+#prefetch-chip.visible{ opacity: 1; }
+
+@media (prefers-reduced-motion: reduce){
+    #loader, #prefetch-chip{ transition: none; }
+    .loader-ring{ animation-duration: 1600ms; }
 }
 
-/* Footer stays visible, content scrolls behind it */
-#info-nav{
-    flex: 0 0 auto;
+/* =========================
+   16. Widgets — mobile layout, lifted state, snap guides
+   Mobile layout query is shared with widgets.js (LAYOUT_MOBILE_MQ) —
+   change both together. Not the same as the ≤720px window-sheet query (§14).
+   ========================= */
+@media (max-width: 720px), (max-height: 500px){
+    :root{ --edge: 12px; }
+
+    /* Left column: avatar above a vertical CZ/EN */
+    #lang-menu{
+        flex-direction: column;
+        top: auto;
+        right: auto;
+        left: calc(var(--edge) + env(safe-area-inset-left, 0px));
+        bottom: calc(var(--edge) + env(safe-area-inset-bottom, 0px));
+    }
+    #btn-about{
+        top: auto;
+        right: auto;
+        left: calc(var(--edge) + env(safe-area-inset-left, 0px));
+        /* sit 8px above the lang column: 2 items + gap + padding + border */
+        bottom: calc(var(--edge) + env(safe-area-inset-bottom, 0px)
+                     + 2 * var(--ctl-item) + var(--ctl-gap) + 2 * var(--ctl-pad) + 2px + 8px);
+    }
+
+    /* Bottom-left belongs to the avatar + CZ/EN column here, so the window
+       dock (only reachable in short landscape — narrow viewports use sheets,
+       which can't minimize) defaults to the top-left corner. */
+    #dock-menu{
+        bottom: auto;
+        top: calc(var(--edge) + env(safe-area-inset-top, 0px));
+    }
+
+    /* Keep the HUD clear of both side columns */
+    .hud-progress{ width: min(260px, 40vw); }
 }
 
-/* Show only one story step at a time (prevents stacking = “too long”) */
-.info-step{ display: none; }
-.info-step.active{ display: block; }
-
-/* Prevent long links / KaTeX blocks from blowing layout */
-#info-content{
-    overflow-wrap: anywhere;
-    word-break: break-word;
+/* Name label is a hover affordance only */
+@media (hover: none){
+    .about-label{ display: none; }
 }
 
-/* KaTeX display math can be wider than the column — let it scroll horizontally */
-#info-content .katex-display{
-    overflow-x: auto;
-    overflow-y: hidden;
-    padding-bottom: 6px;
+/* Avatar in the left half → label slides out to the right (set by widgets.js) */
+#btn-about[data-label-side="right"] .about-label{
+    right: auto;
+    left: calc(100% + 10px);
+    transform: translateY(-50%) translateX(-6px);
+}
+#btn-about[data-label-side="right"]:hover .about-label,
+#btn-about[data-label-side="right"]:focus-visible .about-label{
+    transform: translateY(-50%) translateX(0);
+}
+
+/* Lifted (being dragged) */
+[data-widget].widget-lifted{
+    z-index: 55;
+    scale: 1.06;
+    cursor: grabbing;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.55);
+}
+html.widgets-dragging,
+html.widgets-dragging *{ cursor: grabbing !important; }
+
+/* Snap guides — the box itself is the snap area (widgets.js measures it) */
+#widget-guides{
+    position: fixed;
+    top: calc(var(--edge) + env(safe-area-inset-top, 0px));
+    right: calc(var(--edge) + env(safe-area-inset-right, 0px));
+    bottom: calc(var(--edge) + env(safe-area-inset-bottom, 0px));
+    left: calc(var(--edge) + env(safe-area-inset-left, 0px));
+    z-index: 54;
+    pointer-events: none;
+    opacity: 0;            /* never display:none — it must keep its geometry */
+    transition: opacity 140ms ease;
+}
+html.widgets-dragging #widget-guides{ opacity: 1; }
+
+#widget-guides i{
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    margin: -4px 0 0 -4px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.35);
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.35);
+    transition: background 120ms ease, scale 120ms ease;
+}
+#widget-guides i.near{ background: var(--accent); scale: 1.5; }
+#widget-guides [data-anchor="tl"]{ left: 0;    top: 0; }
+#widget-guides [data-anchor="tc"]{ left: 50%;  top: 0; }
+#widget-guides [data-anchor="tr"]{ left: 100%; top: 0; }
+#widget-guides [data-anchor="ml"]{ left: 0;    top: 50%; }
+#widget-guides [data-anchor="mr"]{ left: 100%; top: 50%; }
+#widget-guides [data-anchor="bl"]{ left: 0;    top: 100%; }
+#widget-guides [data-anchor="bc"]{ left: 50%;  top: 100%; }
+#widget-guides [data-anchor="br"]{ left: 100%; top: 100%; }
+
+@media (prefers-reduced-motion: reduce){
+    [data-widget], #widget-guides, #widget-guides i{ transition: none; }
+    [data-widget].widget-lifted{ scale: none; }
 }

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="cs">
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -24,7 +24,6 @@
     <meta property="og:image:alt" content="PF 2026 — Mandelbrot fractal deep dive preview">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
-    <meta property="og:image:alt" content="PF 2026 — Mandelbrot fractal deep dive preview image">
 
     <!-- Twitter/X (also helps some apps even if you don't care about X) -->
     <meta name="twitter:card" content="summary_large_image">
@@ -32,7 +31,6 @@
     <meta name="twitter:description" content="PF 2026: interaktivní ponor do Mandelbrotovy množiny.">
     <meta name="twitter:image" content="https://storage.googleapis.com/mandelbrot-set-by-michal-filipek/meta/fractals.jpg">
     <meta name="twitter:image:alt" content="PF 2026 — Mandelbrot fractal deep dive preview">
-    I
 
     <!-- Helps reduce TLS/connection setup latency to GCS -->
     <link rel="preconnect" href="https://storage.googleapis.com" crossorigin>
@@ -51,9 +49,15 @@
           integrity="sha384-Pu5+C18nP5dwykLJOhd2U4Xen7rjScHN/qusop27hdd2drI+lL5KvX7YntvT8yew"
           crossorigin="anonymous">
 
-    <link rel="stylesheet" href="styles.css" />
+    <!-- ?v= is the cache buster. index.html is served no-store while JS/CSS are
+         immutable for a year, so a returning visitor would otherwise pair new
+         markup with stale scripts. Bump ASSET_VER on every app.js/styles.css/
+         i18n.js change that the markup depends on. -->
+    <link rel="stylesheet" href="styles.css?v=8" />
 
-    <script defer src="app.js"></script>
+    <script defer src="i18n.js?v=8"></script>
+    <script defer src="widgets.js?v=8"></script>
+    <script defer src="app.js?v=8"></script>
 
     <script defer
             src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/katex.min.js"
@@ -90,51 +94,70 @@
         <div class="reticle-line reticle-h"></div>
         <div class="reticle-line reticle-v"></div>
     </div>
-</div>
 
-<div id="topbar" aria-label="Location menu">
-    <div id="location-menu">
-        <div class="loc-item active" data-set="seahorse_valley" title="Seahorse Valley">Seahorse</div>
-        <div class="loc-item" data-set="tante_renate" title="Tante Renate">Tante Renate</div>
-        <div class="loc-item" data-set="deep" title="Deep">Deep</div>
+    <!-- Loading overlay — hides once the first frames are decoded (quick-start
+         gate in app.js). Czech source text; app.js keeps it in sync via i18n. -->
+    <div id="loader" class="visible" role="status" aria-live="polite">
+        <div class="loader-ring" aria-hidden="true"></div>
+        <span id="loader-text">Načítám snímky…</span>
     </div>
 </div>
 
-<div id="info-panel" aria-hidden="true">
-    <div id="info-backdrop"></div>
-    <div id="info-card" role="dialog" aria-label="Information panel">
-        <div id="info-header">
-            <div id="info-title"><span class="dot"></span>PF 2026</div>
-            <div id="info-close" role="button" aria-label="Close info panel" title="Close (Esc)">×</div>
+<div id="location-menu" data-widget="loc" data-orientable role="group" aria-label="Location menu">
+    <button type="button" class="loc-item active" data-set="seahorse_valley" title="Seahorse Valley">Seahorse</button>
+    <button type="button" class="loc-item" data-set="tante_renate" title="Tante Renate">Tante Renate</button>
+    <button type="button" class="loc-item" data-set="deep" title="Deep">Deep</button>
+</div>
+
+<div id="lang-menu" data-widget="lang" data-orientable role="group" aria-label="Přepnutí jazyka / Language switch">
+    <button type="button" class="lang-item active" data-lang="cs" lang="cs" aria-pressed="true" title="Čeština">CZ</button>
+    <button type="button" class="lang-item" data-lang="en" lang="en" aria-pressed="false" title="English">EN</button>
+</div>
+
+<div id="info-panel" class="win-panel" aria-hidden="true">
+    <div id="info-backdrop" class="win-backdrop"></div>
+    <div id="info-card" class="win-card" role="dialog" aria-label="Information panel">
+        <div id="info-header" class="win-header">
+            <div id="info-title" class="win-title"><span class="dot"></span>PF 2026</div>
+            <div id="info-controls" class="win-controls">
+                <button type="button" id="info-min" class="win-min" aria-label="Minimalizovat" title="Minimalizovat">–</button>
+                <button type="button" id="info-max" class="win-max" aria-label="Maximalizovat" title="Maximalizovat">□</button>
+                <button type="button" id="info-close" class="win-close" aria-label="Zavřít" title="Zavřít (Esc)">×</button>
+            </div>
         </div>
-        <div id="info-content">
+        <div id="info-content" class="win-content">
             <!-- STEP 1 -->
-            <section class="info-step active" data-step="0">
+            <section class="info-step active" data-step="0" data-i18n="step-pf">
                 <h2>Pour féliciter 2026</h2>
 
-                <p>Jako PF pro letošní rok jsem vygeneroval několik pohledů do fraktální struktury tzv. Mandelbrotovi množiny.</p>
+                <p>Jako PF pro letošní rok jsem vygeneroval několik pohledů do fraktální struktury tzv. Mandelbrotovy množiny.</p>
 
-                <p>Přeji vám vše nejlepší nejen v 2026. Buďte nejlepší verzí sebe a nahraďte (alespoň dnes) hlučné exploze "zábavní" pyrotechniky tichým klidem nekonečných variací fraktální geometrie.</p>
+                <p>Přeji vám vše nejlepší nejen v 2026. Buďte nejlepší verzí sebe a nahraďte (alespoň dnes) hlučné exploze „zábavní“ pyrotechniky tichým klidem nekonečných variací fraktální geometrie.</p>
 
                 <p class="muted">Buďte nejlepší verzí sebe.</p>
-                <p class="muted" style="margin-top:14px;">
-                    Tip: listuj pomocí šipek dole (<code>←</code>/<code>→</code>) nebo klávesami.
+                <p class="muted tip">
+                    Tip: listuj pomocí šipek dole (<kbd>←</kbd>/<kbd>→</kbd>) nebo klávesami.
                 </p>
             </section>
 
             <!-- STEP 2 -->
-            <section class="info-step" data-step="1">
+            <section class="info-step" data-step="1" data-i18n="step-controls">
                 <h3>Ovládání</h3>
                 <ul>
-                    <li><code>←</code> / <code>→</code> – Přepínej mezi jednotlivými pohledy na fraktál Mandelbrotovy množiny - klávesami šipek či swipem do strany.</li>
-                    <li><code>+</code> / <code>−</code> – Přibliž si pohled a kontinuálně zoomuj. Klávesami nahoru, dolů, kolečkem nebo gestem.</li>
-                    <li><code>i</code> – Zobraz či skryj panel s nápovědou.</li>
-                    <li><code>Esc</code> – Skryj tento panel.</li>
+                    <li><kbd>←</kbd> / <kbd>→</kbd> – Přepínej mezi jednotlivými pohledy na fraktál Mandelbrotovy množiny – klávesami šipek či swipem do strany.</li>
+                    <li><kbd>+</kbd> / <kbd>−</kbd> – Přibliž si pohled a kontinuálně zoomuj. Klávesami nahoru, dolů, kolečkem nebo gestem.</li>
+                    <li><kbd>i</kbd> – Zobraz či skryj panel s nápovědou.</li>
+                    <li>Ovládací prvky můžeš přesunout – podrž je a táhni kamkoli po ploše.</li>
+                    <li><kbd>Esc</kbd> – Skryj tento panel.</li>
                 </ul>
+                <p class="muted desktop-only">
+                    Panel se chová jako okno: přetáhni ho za horní lištu, změň velikost úchytem
+                    v pravém dolním rohu, minimalizuj tlačítkem <kbd>–</kbd> a maximalizuj dvojklikem na lištu.
+                </p>
             </section>
 
             <!-- STEP 3 -->
-            <section class="info-step" data-step="2">
+            <section class="info-step" data-step="2" data-i18n="step-fractals">
                 <h3>O fraktálech</h3>
                 <p>
                     Fraktál označuje takový geometrický útvar, který přes jednoduché určení vykazuje nekonečně složitou strukturu.
@@ -143,7 +166,7 @@
             </section>
 
             <!-- STEP 4 -->
-            <section class="info-step" data-step="3">
+            <section class="info-step" data-step="3" data-i18n="step-mandelbrot">
                 <h3>O Mandelbrotově množině</h3>
 
                 <p>Mandelbrotovu množinu definuje posloupnost určená rekurzivním naplněním vzorce:</p>
@@ -160,14 +183,14 @@
             </section>
 
             <!-- STEP 5 -->
-            <section class="info-step" data-step="4">
+            <section class="info-step" data-step="4" data-i18n="step-about">
                 <h3>O mně</h3>
                 <p>
-                    Jmenuju se <a href="https://www.linkedin.com/in/michal-filipek/">Michal Filípek</a>. Jsem chaoticky dobrý a ruce mám špinavé od dat.
-                    Posledních 5 let v
-                    <a href="https://www.databy.io/?utm_source=social&utm_medium=social&utm_campaign=pf2026michal" target="_blank" rel="noopener">
-                        databy.io
-                    </a>.
+                    Jmenuju se <button type="button" class="link-inline" data-open-about
+                        aria-haspopup="dialog">Michal Filípek</button>. Jsem chaoticky dobrý a ruce mám špinavé od dat.
+                    Posledních 5 let v <a
+                        href="https://www.databy.io/?utm_source=social&utm_medium=social&utm_campaign=pf2026michal"
+                        target="_blank" rel="noopener">databy.io</a>.
                 </p>
             </section>
         </div>
@@ -182,18 +205,77 @@
                 <button class="info-nav-btn" id="info-next" type="button" aria-label="Next">→</button>
             </div>
         </div>
+        <div id="info-resize" class="win-resize" aria-hidden="true"></div>
     </div>
 </div>
 
-<!-- Action menu (zoom + info) -->
-<div id="actionbar" aria-label="Actions">
-    <div id="action-menu" role="group" aria-label="Zoom and info">
-        <div id="btn-in" class="action-item" role="button" tabindex="0" title="Zoom in (ArrowUp)">+</div>
-        <div id="btn-out" class="action-item" role="button" tabindex="0" title="Zoom out (ArrowDown)">−</div>
-        <div id="btn-info" class="action-item" role="button" tabindex="0" title="Info (I)">i</div>
+<!-- About window ("O mně") — same chrome as the info window, no step nav -->
+<div id="about-panel" class="win-panel" aria-hidden="true">
+    <div id="about-backdrop" class="win-backdrop"></div>
+    <div id="about-card" class="win-card" role="dialog" aria-label="O mně">
+        <div id="about-header" class="win-header">
+            <div class="win-title"><span class="dot"></span><span id="about-title-text">O mně</span></div>
+            <div class="win-controls">
+                <button type="button" id="about-min" class="win-min" aria-label="Minimalizovat" title="Minimalizovat">–</button>
+                <button type="button" id="about-max" class="win-max" aria-label="Maximalizovat" title="Maximalizovat">□</button>
+                <button type="button" id="about-close" class="win-close" aria-label="Zavřít" title="Zavřít (Esc)">×</button>
+            </div>
+        </div>
+        <div id="about-content" class="win-content">
+            <section class="about-body" data-i18n="about-window">
+                <img class="about-portrait" src="databy_michal.jpg" alt="Michal Filípek"
+                     width="1765" height="1765" loading="lazy" decoding="async">
+                <h3>Michal Filípek</h3>
+
+                <blockquote class="motto">Raději než bych disolvoval entropicky, iteruji
+                   v infinitních bifurkacích chaoticky.</blockquote>
+
+                <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod
+                   tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim
+                   veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea
+                   commodo consequat.</p>
+
+                <p>Duis aute irure dolor in reprehenderit in voluptate velit esse cillum
+                   dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non
+                   proident, sunt in culpa qui officia deserunt mollit anim id est laborum.</p>
+
+                <p class="muted">Sed ut perspiciatis unde omnis iste natus error sit
+                   voluptatem accusantium doloremque laudantium, totam rem aperiam.</p>
+
+                <ul class="about-links">
+                    <li><a href="https://www.linkedin.com/in/michal-filipek/" target="_blank" rel="noopener">LinkedIn</a></li>
+                    <li><a href="https://github.com/databy-michal" target="_blank" rel="noopener">GitHub</a></li>
+                    <li><a href="https://www.databy.io/?utm_source=social&utm_medium=social&utm_campaign=pf2026michal" target="_blank" rel="noopener">databy.io</a></li>
+                    <li hidden><button type="button" class="link-inline" data-reset-layout>Obnovit rozmístění</button></li>
+                </ul>
+            </section>
+        </div>
+        <div id="about-resize" class="win-resize" aria-hidden="true"></div>
     </div>
 </div>
 
+<!-- Action menu (zoom + info) — +/− are data-no-drag: holding them zooms -->
+<div id="action-menu" data-widget="zoom" data-orientable role="group" aria-label="Zoom and info">
+    <button type="button" id="btn-in" class="action-item" data-no-drag title="Zoom in (ArrowUp)">+</button>
+    <button type="button" id="btn-out" class="action-item" data-no-drag title="Zoom out (ArrowDown)">−</button>
+    <button type="button" id="btn-info" class="action-item" title="Info (I)">i</button>
+</div>
+
+<!-- Window dock: one item per minimized window (filled by app.js) -->
+<div id="dock-menu" data-widget="dock" data-orientable role="group" aria-label="Minimalizovaná okna / Minimized windows" hidden></div>
+
+<!-- About launcher (portrait miniature) -->
+<button type="button" id="btn-about" data-widget="about" title="O mně" aria-haspopup="dialog">
+    <span class="about-label" aria-hidden="true">Michal Filípek</span>
+    <span class="about-avatar">
+        <img src="databy_michal.jpg" alt="Michal Filípek" width="1765" height="1765"
+             loading="lazy" decoding="async">
+    </span>
+</button>
+
+
+<!-- Background prefetch progress ("Načítám snímky… 34/57"), sits above the HUD -->
+<div id="prefetch-chip" aria-live="polite"></div>
 
 <div id="hud" aria-label="Zoom progress">
     <div class="pill">
