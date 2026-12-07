@@ -11,6 +11,12 @@
    CSS (styles.css §6/§16), so a widget without a saved position carries
    no inline geometry at all. Standalone: does not depend on app.js.
 
+   Orientation: a [data-orientable] widget (a row of items) re-flows by
+   where it is dropped — near a side edge → vertical, near the top/bottom
+   edge → horizontal; in a corner or free in space it keeps its last
+   orientation. Applied live while dragging, stored with the position as
+   `o` ("h"/"v") and set as [data-orient]; without it the CSS default holds.
+
    A widget may be [hidden] (the window dock while nothing is minimized):
    it is skipped for placement and collisions; whoever shows it or changes
    its size calls PF_WIDGETS.relayout() so it is re-placed from its anchor.
@@ -79,7 +85,8 @@
             !!e &&
             ANCHORS.includes(e.a) &&
             Number.isFinite(e.dx) &&
-            Number.isFinite(e.dy)
+            Number.isFinite(e.dy) &&
+            (e.o === undefined || e.o === "h" || e.o === "v")
         );
     }
 
@@ -181,7 +188,36 @@
         el.style.transform = "none";
     }
 
+    // -------------------------
+    // Orientation
+    // -------------------------
+    function isOrientable(el) {
+        return el.hasAttribute("data-orientable");
+    }
+
+    // Effective orientation: explicit [data-orient], else the CSS default.
+    function orientOf(el) {
+        if (el.dataset.orient) return el.dataset.orient;
+        return getComputedStyle(el).flexDirection.startsWith("column") ? "v" : "h";
+    }
+
+    function setOrient(el, o) {
+        if (o) el.dataset.orient = o;
+        else delete el.dataset.orient;
+    }
+
+    // Which orientation a box at this spot asks for: near a side edge only →
+    // "v", near the top/bottom only → "h", corner or free space → null (keep).
+    function orientForBox(box, ar) {
+        const nearX = Math.min(box.left - ar.left, ar.right - (box.left + box.width)) <= SNAP_RADIUS;
+        const nearY = Math.min(box.top - ar.top, ar.bottom - (box.top + box.height)) <= SNAP_RADIUS;
+        if (nearX && !nearY) return "v";
+        if (nearY && !nearX) return "h";
+        return null;
+    }
+
     function placeFromEntry(el, entry) {
+        if (isOrientable(el)) setOrient(el, entry.o || null);
         const ar = area();
         const q = pointOf(ar, entry.a);
         const w = el.offsetWidth;
@@ -215,12 +251,19 @@
         });
     }
 
+    function placeOne(el) {
+        const entry = getEntry(el.dataset.widget);
+        if (entry) placeFromEntry(el, entry);
+        else {
+            if (isOrientable(el)) setOrient(el, null);
+            clearPlacement(el);
+        }
+    }
+
     function applyAll() {
         widgets.forEach((el) => {
             if (el.hidden) return; // no size to place by; relayout() on show
-            const entry = getEntry(el.dataset.widget);
-            if (entry) placeFromEntry(el, entry);
-            else clearPlacement(el);
+            placeOne(el);
         });
         updateLabelSide();
         refreshResetButton();
@@ -251,7 +294,7 @@
     // -------------------------
     // Gesture
     // -------------------------
-    let g = null; // { el, pointerId, startX, startY, timer, lifted }
+    let g = null; // { el, pointerId, startX, startY, timer, lifted, origOrient }
     let lastDropAt = -Infinity;
     let lastDropEl = null;
 
@@ -270,6 +313,12 @@
 
     function lift() {
         if (!g) return;
+        // Pin to explicit left/top before scaling (the rect is still unscaled),
+        // so a live orientation change can re-centre the widget under the
+        // pointer. CSS-default placement may use right/bottom/transform.
+        const r = g.el.getBoundingClientRect();
+        placeAt(g.el, r.left, r.top);
+        g.origOrient = g.el.dataset.orient || null;
         g.lifted = true;
         g.el.classList.add("widget-lifted");
         document.documentElement.classList.add("widgets-dragging");
@@ -299,9 +348,26 @@
     function revert() {
         const el = g.el;
         const before = el.getBoundingClientRect();
+        const lifted = g.lifted;
+        const origOrient = g.origOrient;
         el.style.translate = "";
         endGesture();
+        if (lifted) {
+            if (isOrientable(el)) setOrient(el, origOrient);
+            placeOne(el); // undo the lift-time pinning
+        }
         animateFrom(el, before);
+    }
+
+    // Live re-flow while dragging; keeps the widget's centre where it is.
+    function updateDragOrient(el, dx, dy) {
+        if (!isOrientable(el)) return;
+        const c = centerOf(el.getBoundingClientRect());
+        const want = orientForBox(boxAt(el, c.x, c.y), area());
+        if (!want || want === orientOf(el)) return;
+        setOrient(el, want);
+        // placeAt sets the untranslated box; translate (dx, dy) still applies.
+        placeAt(el, c.x - dx - el.offsetWidth / 2, c.y - dy - el.offsetHeight / 2);
     }
 
     function drop() {
@@ -331,6 +397,8 @@
         const entry = snapped
             ? { a: n.a, dx: 0, dy: 0 }
             : { a: fin.a, dx: Math.round(fin.dx), dy: Math.round(fin.dy) };
+        // Remember the orientation it was dropped with (corner/free → kept).
+        if (isOrientable(el)) entry.o = orientOf(el);
 
         el.style.translate = "";
         endGesture();
@@ -373,6 +441,7 @@
         }
         e.preventDefault();
         g.el.style.translate = `${dx}px ${dy}px`;
+        updateDragOrient(g.el, dx, dy);
         highlightNearest(g.el);
     }
 

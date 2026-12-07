@@ -243,6 +243,22 @@ button{
 #btn-in, #btn-out{ font-size: 18px; line-height: 1; letter-spacing: 0; }
 #btn-info{ font-size: 13px; line-height: 1; letter-spacing: 0; text-transform: none; }
 
+/* Orientation picked by where a widget was dropped (widgets.js sets
+   [data-orient]); without it the defaults in §6/§16 hold. ID + attribute
+   out-ranks those ID-only rules, the §16 media query included. Vertical
+   stretches items to one width (location names differ in length). */
+:is(#location-menu, #lang-menu, #action-menu, #dock-menu)[data-orient="h"]{
+    flex-direction: row;
+    align-items: center;
+}
+:is(#location-menu, #lang-menu, #action-menu, #dock-menu)[data-orient="v"]{
+    flex-direction: column;
+    align-items: stretch;
+    /* A full pill radius turns a wide column into an oval; follow the
+       item ends instead (still a capsule on narrow columns like zoom). */
+    border-radius: calc(var(--ctl-item) / 2 + var(--ctl-pad) + 1px);
+}
+
 /* Window dock — one item per minimized window; hidden while empty.
    ([hidden] must be restated: the pill rule above sets display:flex.) */
 #dock-menu[hidden]{ display: none; }
