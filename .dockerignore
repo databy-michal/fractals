@@ -10,3 +10,10 @@ web/frames
 output
 node_modules
 .DS_Store
+
+# Local Firebase emulator state
+.firebase-emulator
+firebase.json
+
+# Local-only studio server
+studio

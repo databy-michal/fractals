@@ -115,6 +115,11 @@ window.PF_I18N = {
                     <li hidden><button type="button" class="link-inline" data-reset-layout>Reset layout</button></li>
                 </ul>
             `,
+            "gen-window": `
+                <h2>Generator</h2>
+                <p>Enter the center of a new view. The frames are rendered locally first;
+                   then you name the finished view, upload it to the bucket and add it to the menu.</p>
+            `,
         },
 
         // Plain-text strings set from app.js (button titles / aria-labels).
@@ -134,6 +139,38 @@ window.PF_I18N = {
             aboutBtn: "About me",           // cs: "O mně"
             aboutTitle: "About me",         // cs: "O mně"
             portraitAlt: "Michal Filípek",  // cs: "Michal Filípek" (proper name — same in EN)
+            genBtn: "Generator",            // cs: "Generátor"
+            genTitle: "Generator",          // cs: "Generátor"
+            signIn: "Sign in",              // cs: "Přihlásit se"
+            signOut: "Sign out",            // cs: "Odhlásit"
+            signedInAs: "Signed in as",     // cs: "Přihlášen(a) jako"
+            notApproved: "Advanced features aren't enabled for this account.", // cs: "Pokročilé funkce nejsou pro tento účet povolené."
+            studioOffline: "The studio server isn't running — start it: node studio/server.js",
+            studioAuth: "The studio rejected the sign-in — sign in again.",
+            studioCx: "Center — real part",
+            studioCy: "Center — imaginary part",
+            studioVariants: "Variants",
+            studioPreviewHint: "Start with the 1280×720 preview; adding to the menu needs all 5 variants.",
+            studioGenerate: "Generate",
+            studioJobs: "Views in progress",
+            studioNoJobs: "None yet.",
+            studioInvalidCenter: "Enter the center as decimals, e.g. -0.7746806106269039.",
+            studioNoVariant: "Pick at least one variant.",
+            studioStop: "Stop",
+            studioRenderRest: "Render remaining variants",
+            studioDelete: "Delete",
+            studioDeleteConfirm: "Really delete?",
+            studioName: "Menu label",
+            studioPublish: "Upload & add",
+            studioPublishing: "Uploading…",
+            studioPublished: "Added as",
+            studioReload: "Reload page",
+            stateRunning: "rendering",
+            stateQueued: "queued",
+            stateDone: "done",
+            statePartial: "partial",
+            statePublishing: "uploading",
+            statePublished: "published",
             loaderLoading: "Loading frames…", // cs: "Načítám snímky…" (frame preload overlay/chip; "n/57" is appended)
         },
     },

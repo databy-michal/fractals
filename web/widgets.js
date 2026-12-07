@@ -2,7 +2,13 @@
    PF 2026 — widgets.js
    Hold-to-move for the floating controls ([data-widget]).
 
-   Gesture: hold 400 ms without moving → widget lifts → drag → drop.
+   Gesture — two ways to pick a widget up, from anywhere on it (its
+   padding and gaps included):
+   - press and move > MOVE_TOLERANCE → lifts at once and drags (mouse-style)
+   - press and hold 400 ms without moving → lifts (touch long-press style)
+   [data-no-drag] items (the +/− hold-to-zoom buttons) only take the first:
+   holding them still zooms; moving them picks the widget up instead, and
+   the "pf-widget-lift" event tells app.js to stop that zoom.
    Drop snaps to one of 8 anchors (corners + edge midpoints of the
    #widget-guides box) within SNAP_RADIUS, else stays free, stored relative
    to the nearest anchor. Overlapping another widget or the HUD reverts.
@@ -320,6 +326,8 @@
         placeAt(g.el, r.left, r.top);
         g.origOrient = g.el.dataset.orient || null;
         g.lifted = true;
+        // Stops a hold-to-zoom that the same press started on +/−.
+        window.dispatchEvent(new CustomEvent("pf-widget-lift"));
         g.el.classList.add("widget-lifted");
         document.documentElement.classList.add("widgets-dragging");
         try {
@@ -417,17 +425,18 @@
             return;
         }
         if (e.pointerType === "mouse" && e.button !== 0) return;
-        if (e.target.closest("[data-no-drag]")) return;
         if (modalSheetOpen()) return;
 
         const el = e.currentTarget;
+        // On +/− a still hold means "zoom", so no hold-to-lift there.
+        const noHold = !!e.target.closest("[data-no-drag]");
         g = {
             el,
             pointerId: e.pointerId,
             startX: e.clientX,
             startY: e.clientY,
             lifted: false,
-            timer: setTimeout(lift, HOLD_MS),
+            timer: noHold ? null : setTimeout(lift, HOLD_MS),
         };
     }
 
@@ -436,8 +445,9 @@
         const dx = e.clientX - g.startX;
         const dy = e.clientY - g.startY;
         if (!g.lifted) {
-            if (Math.hypot(dx, dy) > MOVE_TOLERANCE) endGesture();
-            return;
+            if (Math.hypot(dx, dy) <= MOVE_TOLERANCE) return;
+            clearTimeout(g.timer);
+            lift(); // moved: pick it up now and follow the pointer
         }
         e.preventDefault();
         g.el.style.translate = `${dx}px ${dy}px`;

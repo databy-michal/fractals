@@ -259,6 +259,11 @@ button{
     border-radius: calc(var(--ctl-item) / 2 + var(--ctl-pad) + 1px);
 }
 
+/* Generator launcher — shown only to approved users (app.js renderAuth);
+   [hidden] restated because .action-item sets display:grid. */
+#btn-gen[hidden]{ display: none; }
+#btn-gen{ font-size: 15px; line-height: 1; letter-spacing: 0; color: var(--accent); }
+
 /* Window dock — one item per minimized window; hidden while empty.
    ([hidden] must be restated: the pill rule above sets display:flex.) */
 #dock-menu[hidden]{ display: none; }
@@ -594,7 +599,8 @@ button{
    context) so headings and body text share the same left edge — putting it
    on the children would center each at its own font-relative ch width. */
 .info-step,
-.about-body{
+.about-body,
+.gen-body{
     max-width: var(--measure);
     margin-left: auto;
     margin-right: auto;
@@ -851,6 +857,196 @@ button{
     width: calc(100vw - 24px) !important;
     height: calc(100dvh - 24px) !important;
     max-height: none !important;
+}
+
+/* Sign-in row at the foot of the About window (app.js renderAuth) */
+.account-bar{
+    max-width: var(--measure);
+    margin: 22px auto 0;
+    padding-top: 14px;
+    border-top: 1px solid var(--hairline);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 14px;
+    color: var(--ink-faint);
+}
+/* Font size on the children: the bar keeps the 16px context so its ch-based
+   measure lines up with .about-body above. */
+.win-content .account-bar > *{ font-size: 13px; } /* beats .win-content .link-inline */
+.account-bar[hidden]{ display: none; }
+.account-bar strong{ color: var(--ink-mid); font-weight: 500; }
+.account-note{ flex-basis: 100%; order: 2; }
+
+/* Generator window + studio UI (web/studio.js) */
+#gen-card{
+    width: min(640px, calc(100vw - 48px));
+}
+.studio{ margin-top: 6px; }
+.studio h3{ margin-top: 26px; }
+.studio-status,
+.studio-error{
+    margin: 0 0 12px;
+    padding: 9px 12px;
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+}
+.studio-status{ background: rgba(242,140,31,0.12); color: var(--ink-mid); }
+.studio-error{ background: rgba(255,96,96,0.12); color: rgba(255,190,190,0.95); }
+.studio-status[hidden], .studio-error[hidden],
+.studio-thumb[hidden], .studio-pubstatus[hidden], .studio-published[hidden],
+.studio-publish[hidden], .studio-btn[hidden], .studio-empty[hidden]{ display: none; }
+
+.studio-row{
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+.studio label{
+    display: grid;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--ink-muted);
+}
+.studio input:not([type="checkbox"]){
+    width: 100%;
+    height: var(--ctl-item);
+    padding: 0 10px;
+    border: 1px solid var(--chip-border);
+    border-radius: var(--radius-sm);
+    background: rgba(0,0,0,0.30);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 13px;
+}
+.studio input:focus-visible{ outline: 2px solid var(--accent-faint); outline-offset: 1px; }
+
+.studio-variants{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    margin: 14px 0 0;
+    padding: 0;
+    border: 0;
+}
+.studio-variants legend{
+    padding: 0;
+    margin-bottom: 6px;
+    font-size: 12px;
+    color: var(--ink-muted);
+}
+.studio .studio-check{
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink-mid);
+}
+.studio-check input{ accent-color: var(--accent); }
+.studio-hint{ font-size: 12px; margin: 10px 0 12px; }
+
+.studio-btn{
+    height: 32px;
+    padding: 0 14px;
+    border: 1px solid var(--chip-border);
+    border-radius: var(--radius-chip);
+    background: rgba(255,255,255,0.06);
+    color: var(--ink-mid);
+    font-family: var(--font-mono);
+    font-size: var(--ctl-font);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+}
+.studio-btn:hover{ background: var(--chip-hover); }
+.studio-btn:disabled{ opacity: 0.5; cursor: default; }
+.studio-btn:focus-visible{ outline: 2px solid rgba(255,255,255,0.30); outline-offset: 2px; }
+.studio-primary{ border-color: var(--accent-soft); color: var(--ink); background: rgba(242,140,31,0.18); }
+.studio-primary:hover{ background: rgba(242,140,31,0.28); }
+.studio-danger:hover{ background: rgba(255,96,96,0.22); }
+
+.studio-job{
+    margin-top: 12px;
+    padding: 12px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-ctl);
+    background: rgba(255,255,255,0.03);
+}
+.studio-job-head{
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+}
+.studio-center{ font-size: 12px; overflow-wrap: anywhere; }
+.studio-badge{
+    flex: 0 0 auto;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+}
+.studio-badge[data-state="stateRunning"],
+.studio-badge[data-state="statePublishing"]{ color: var(--accent); }
+.studio-badge[data-state="statePublished"]{ color: var(--ink-mid); }
+
+.studio-thumb{
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    margin: 10px 0;
+    border-radius: var(--radius-sm);
+    background: #000;
+}
+.win-content ul.studio-progress{
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 4px;
+}
+.win-content .studio-progress li{
+    margin: 0;
+    display: grid;
+    grid-template-columns: 9ch 1fr 7ch;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-muted);
+}
+.studio-count{ text-align: right; }
+.studio-bar{
+    height: 4px;
+    border-radius: var(--radius-chip);
+    background: rgba(255,255,255,0.08);
+    overflow: hidden;
+}
+.studio-bar-fill{
+    display: block;
+    height: 100%;
+    width: 0;
+    background: var(--ink-faint);
+    transition: width 300ms ease;
+}
+.studio-progress li[data-state="running"] .studio-bar-fill{ background: var(--accent); }
+.studio-progress li[data-state="done"] .studio-bar-fill{ background: var(--accent-soft); }
+
+.studio-actions,
+.studio-publish{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+.studio-publish input{ flex: 1 1 180px; font-family: var(--font-sans) !important; }
+.studio-job .studio-error{ margin-top: 10px; }
+.studio-pubstatus, .studio-published{ margin: 10px 0 0; font-size: 13px; }
+
+@media (max-width: 520px){
+    .studio-row{ grid-template-columns: 1fr; }
 }
 
 /* About window specifics */

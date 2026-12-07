@@ -63,8 +63,12 @@
     const WARM_AHEAD = 10;
     const WARM_BEHIND = 2;
     // Must hold every frame of one variant across all sets (3 × 57 = 171),
-    // or the background prefetch would evict what it just fetched.
-    const MAX_CACHE_ENTRIES = 200;
+    // or the background prefetch would evict what it just fetched. Grows with
+    // the manifest (sets × frames + headroom).
+    function maxCacheEntries() {
+        const frames = SET_ORDER.reduce((n, id) => n + (SETS[id].last - SETS[id].first + 1), 0);
+        return Math.max(200, frames + 30);
+    }
 
     // Quick-start gate: the loading overlay stays until play-order frames
     // 0..GATE_AHEAD from the current position are decoded.
@@ -74,13 +78,60 @@
 
     const RETICLE_AUTOHIDE_MS = 2200;
 
+    // The set list comes from the manifest gs://<bucket>/sets/index.json
+    // (written by the studio server on publish — studio/server.js). These
+    // built-ins are the fallback if it can't be loaded; both containers are
+    // filled in place by applyManifest(), never reassigned.
     const SETS = {
-        seahorse_valley: { label: "Seahorse", first: 0, last: 56 },
-        tante_renate: { label: "Tante Renate", first: 0, last: 56 },
-        deep: { label: "Deep", first: 0, last: 56 },
+        seahorse_valley: { label: "Seahorse", title: "Seahorse Valley", first: 0, last: 56 },
+        tante_renate: { label: "Tante Renate", title: "Tante Renate", first: 0, last: 56 },
+        deep: { label: "Deep", title: "Deep", first: 0, last: 56 },
     };
 
     const SET_ORDER = ["seahorse_valley", "tante_renate", "deep"];
+
+    const MANIFEST_URL = `${REMOTE_BASE}/index.json`;
+    const MANIFEST_TIMEOUT_MS = 4000;
+    const SET_ID_RE = /^[a-z0-9_]{1,48}$/;
+
+    // Every set plays frames 0..56 (MAIN_MAX_ZOOM + prelude + seam), the
+    // generator's frame contract — the manifest carries no frame range.
+    function applyManifest(data) {
+        const list = data && Array.isArray(data.sets) ? data.sets : [];
+        const valid = list.filter(
+            (e) => e && typeof e.id === "string" && SET_ID_RE.test(e.id) && typeof e.label === "string"
+        );
+        if (!valid.length) return false;
+        Object.keys(SETS).forEach((k) => delete SETS[k]);
+        SET_ORDER.length = 0;
+        valid.forEach((e) => {
+            if (SETS[e.id]) return; // duplicate id: first wins
+            SETS[e.id] = {
+                label: e.label.slice(0, 40),
+                title: typeof e.title === "string" ? e.title.slice(0, 80) : e.label,
+                first: 0,
+                last: 56,
+            };
+            SET_ORDER.push(e.id);
+        });
+        return true;
+    }
+
+    async function loadManifest() {
+        const ctl = new AbortController();
+        const timer = setTimeout(() => ctl.abort(), MANIFEST_TIMEOUT_MS);
+        try {
+            // no-cache: revalidate, so a newly published set shows up at once.
+            const res = await fetch(MANIFEST_URL, { cache: "no-cache", signal: ctl.signal });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            if (!applyManifest(await res.json())) throw new Error("no valid sets");
+            console.info(`[PF2026] sets: manifest (${SET_ORDER.length})`);
+        } catch (err) {
+            console.warn("[PF2026] sets manifest unavailable, using built-ins:", err.message || err);
+        } finally {
+            clearTimeout(timer);
+        }
+    }
 
     const VARIANTS = [
         { key: "l_1280x720", w: 1280, h: 720, o: "landscape" },
@@ -90,7 +141,9 @@
         { key: "p_1080x1920", w: 1080, h: 1920, o: "portrait" },
     ];
 
-    const DEFAULT_SET = "seahorse_valley";
+    // First set of the manifest once it's loaded (see init); this is what the
+    // local-frames probe uses before that.
+    let DEFAULT_SET = "seahorse_valley";
 
     const BLANK_SRC =
         "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
@@ -139,6 +192,19 @@
     const aboutTitleText = document.getElementById("about-title-text");
     const btnAbout = document.getElementById("btn-about");
 
+    // Generator window (approved users only — see auth.js) + sign-in row
+    const genPanel = document.getElementById("gen-panel");
+    const genBackdrop = document.getElementById("gen-backdrop");
+    const genCard = document.getElementById("gen-card");
+    const genHeader = document.getElementById("gen-header");
+    const genMin = document.getElementById("gen-min");
+    const genMax = document.getElementById("gen-max");
+    const genClose = document.getElementById("gen-close");
+    const genResize = document.getElementById("gen-resize");
+    const genTitleText = document.getElementById("gen-title-text");
+    const btnGen = document.getElementById("btn-gen");
+    const accountBar = document.getElementById("account-bar");
+
     // Bottom story nav
     const infoPrev = document.getElementById("info-prev");
     const infoNext = document.getElementById("info-next");
@@ -148,7 +214,8 @@
     const reticle = document.getElementById("reticle");
 
     const menu = document.getElementById("location-menu");
-    const menuItems = menu ? Array.from(menu.querySelectorAll(".loc-item")) : [];
+    // Rebuilt from SET_ORDER by renderLocationMenu() once the manifest is in.
+    let menuItems = menu ? Array.from(menu.querySelectorAll(".loc-item")) : [];
 
     if (imgCurr) imgCurr.src = BLANK_SRC;
     if (imgNext) imgNext.src = BLANK_SRC;
@@ -339,7 +406,7 @@
     // -------------------------
     function pruneCache(protectSet) {
         for (const url of state.cache.keys()) {
-            if (state.cache.size <= MAX_CACHE_ENTRIES) break;
+            if (state.cache.size <= maxCacheEntries()) break;
             if (protectSet && protectSet.has(url)) continue;
             state.cache.delete(url);
             state.ready.delete(url);
@@ -526,9 +593,13 @@
         const queue = [];
         const base = Math.floor(state.virtualPos);
         for (let k = 0; k < state.playFrames.length; k++) queue.push(urlForPlayPos(base + k));
-        for (const name of SET_ORDER) {
-            if (name !== state.setName) queue.push(...setFrameUrls(name));
-        }
+        // Only the neighbours (what ←/→ and a swipe reach next), not every
+        // set: with a growing manifest "all" would mean hundreds of MB.
+        const i = setIndex(state.setName);
+        const n = SET_ORDER.length;
+        const neighbours = new Set([SET_ORDER[mod(i + 1, n)], SET_ORDER[mod(i - 1, n)]]);
+        neighbours.delete(state.setName);
+        neighbours.forEach((name) => queue.push(...setFrameUrls(name)));
 
         let idx = 0;
         const pump = () => {
@@ -720,15 +791,33 @@
     window.addEventListener("resize", onResize, { passive: true });
     window.addEventListener("orientationchange", onResize, { passive: true });
 
-    // Location menu
-    menuItems.forEach((item) => {
-        item.addEventListener("click", () => {
-            const setName = item.getAttribute("data-set");
-            const idx = SET_ORDER.indexOf(setName);
+    // Location menu — delegated, since the items are rebuilt from the manifest.
+    function renderLocationMenu() {
+        if (!menu) return;
+        menuItems = SET_ORDER.map((id) => {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "loc-item";
+            b.dataset.set = id;
+            b.textContent = SETS[id].label;
+            b.title = SETS[id].title;
+            return b;
+        });
+        menu.replaceChildren(...menuItems);
+        setMenuActive(state.setName);
+        // Width changed: re-place the widget from its saved anchor.
+        if (window.PF_WIDGETS) window.PF_WIDGETS.relayout();
+    }
+
+    if (menu) {
+        menu.addEventListener("click", (e) => {
+            const item = e.target.closest(".loc-item");
+            if (!item) return;
+            const idx = SET_ORDER.indexOf(item.getAttribute("data-set"));
             if (idx < 0) return;
             goToSetIndex(idx);
         });
-    });
+    }
 
     // -------------------------
     // Info panel: step-by-step (matches YOUR HTML)
@@ -1108,7 +1197,78 @@
         resizeGrip: aboutResize,
     });
 
-    const windows = [infoWin, aboutWin];
+    const genWin = createWindowController({
+        panel: genPanel,
+        backdrop: genBackdrop,
+        card: genCard,
+        header: genHeader,
+        btnMin: genMin,
+        btnMax: genMax,
+        btnClose: genClose,
+        resizeGrip: genResize,
+    });
+
+    const windows = [infoWin, aboutWin, genWin];
+
+    // -------------------------
+    // Auth → UI (state comes from auth.js via window.PF_AUTH / "pf-auth").
+    // Cosmetic gate only: the generator backend must verify the token itself.
+    // -------------------------
+    function authState() {
+        return window.PF_AUTH || { available: false, user: null, advanced: false };
+    }
+
+    function renderAuth() {
+        const a = authState();
+        const approved = !!(a.available && a.user && a.advanced);
+
+        if (btnGen && btnGen.hidden === approved) {
+            btnGen.hidden = !approved;
+            // The zoom widget changed size: re-place it from its anchor.
+            if (window.PF_WIDGETS) window.PF_WIDGETS.relayout();
+        }
+        if (!approved && genWin.isOpen()) genWin.close();
+
+        if (!accountBar) return;
+        accountBar.hidden = !a.available;
+        if (!a.available) return;
+
+        // Built with textContent — the e-mail is user data, never markup.
+        const parts = [];
+        if (a.user) {
+            const who = document.createElement("span");
+            who.className = "account-who";
+            who.append(`${t("ui", "signedInAs")} `);
+            const b = document.createElement("strong");
+            b.textContent = a.user.email || a.user.name;
+            who.append(b);
+            parts.push(who);
+            if (!a.advanced) {
+                const note = document.createElement("span");
+                note.className = "account-note";
+                note.textContent = t("ui", "notApproved");
+                parts.push(note);
+            }
+        }
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "link-inline";
+        btn.dataset.authAction = a.user ? "sign-out" : "sign-in";
+        btn.textContent = t("ui", a.user ? "signOut" : "signIn");
+        parts.push(btn);
+        accountBar.replaceChildren(...parts);
+    }
+
+    if (accountBar) {
+        accountBar.addEventListener("click", (e) => {
+            const btn = e.target.closest("[data-auth-action]");
+            const a = window.PF_AUTH;
+            if (!btn || !a) return;
+            btn.dataset.authAction === "sign-out" ? a.signOut() : a.signIn();
+        });
+    }
+    if (btnGen) btnGen.addEventListener("click", () => genWin.toggle());
+    window.addEventListener("pf-auth", renderAuth);
 
     // Mobile sheets can't be minimized: shrinking the viewport under 720px
     // brings docked windows back as sheets.
@@ -1300,6 +1460,11 @@
             if (pressed) stop();
         });
 
+        // The press turned into moving the zoom widget (widgets.js).
+        window.addEventListener("pf-widget-lift", () => {
+            if (pressed) stop();
+        });
+
         // Click = nudge
         button.addEventListener("click", () => {
             if (anyModalWindowOpen()) return;
@@ -1483,6 +1648,38 @@
         navClose: "Close",
         aboutBtn: "O mně",
         aboutTitle: "O mně",
+        genBtn: "Generátor",
+        genTitle: "Generátor",
+        signIn: "Přihlásit se",
+        signOut: "Odhlásit",
+        signedInAs: "Přihlášen(a) jako",
+        notApproved: "Pokročilé funkce nejsou pro tento účet povolené.",
+        studioOffline: "Studio server neběží — spusť: node studio/server.js",
+        studioAuth: "Studio odmítlo přihlášení — přihlas se znovu.",
+        studioCx: "Střed — reálná část",
+        studioCy: "Střed — imaginární část",
+        studioVariants: "Varianty",
+        studioPreviewHint: "Začni náhledem 1280×720; k zařazení do menu je potřeba všech 5 variant.",
+        studioGenerate: "Generovat",
+        studioJobs: "Rozpracované pohledy",
+        studioNoJobs: "Zatím žádné.",
+        studioInvalidCenter: "Zadej střed jako desetinná čísla, např. -0.7746806106269039.",
+        studioNoVariant: "Vyber aspoň jednu variantu.",
+        studioStop: "Zastavit",
+        studioRenderRest: "Dogenerovat zbylé varianty",
+        studioDelete: "Smazat",
+        studioDeleteConfirm: "Opravdu smazat?",
+        studioName: "Název v menu",
+        studioPublish: "Nahrát a zařadit",
+        studioPublishing: "Nahrávám…",
+        studioPublished: "Zařazeno jako",
+        studioReload: "Obnovit stránku",
+        stateRunning: "generuje se",
+        stateQueued: "ve frontě",
+        stateDone: "hotovo",
+        statePartial: "rozpracováno",
+        statePublishing: "nahrává se",
+        statePublished: "zařazeno",
         portraitAlt: "Michal Filípek",
         loaderLoading: "Načítám snímky…",
     };
@@ -1539,15 +1736,22 @@
         if (lang === "cs") {
             applyCzechTypography(infoContent);
             if (aboutContent) applyCzechTypography(aboutContent);
+            const genContent = document.getElementById("gen-content");
+            if (genContent) applyCzechTypography(genContent);
         }
         // Only the info window carries TeX; the about window needs no KaTeX pass.
         renderInfoMath();
 
         // Title first: applyChromeStrings copies window titles into the dock.
         if (aboutTitleText) aboutTitleText.textContent = t("ui", "aboutTitle");
+        if (genTitleText) genTitleText.textContent = t("ui", "genTitle");
+        if (genCard) genCard.setAttribute("aria-label", t("ui", "genTitle"));
+        if (btnGen) btnGen.title = t("ui", "genBtn");
+        renderAuth();
         // Runtime-managed chrome strings, respecting current window state.
         windows.forEach((w) => w.applyChromeStrings());
         if (window.PF_WIDGETS) window.PF_WIDGETS.relayout(); // dock labels may change width
+        window.dispatchEvent(new CustomEvent("pf-lang", { detail: { lang } }));
         if (btnAbout) {
             btnAbout.title = t("ui", "aboutBtn");
             const label = btnAbout.querySelector(".about-label");
@@ -1586,6 +1790,13 @@
     // INIT
     // -------------------------
     setMenuActive(DEFAULT_SET);
+    // For web/studio.js (the generator UI): strings + window handle.
+    window.PF_APP = {
+        t: (group, key) => t(group, key),
+        lang: () => lang,
+        genWindow: genWin,
+    };
+
     applyLanguage(lang);
 
     // Ensure counter is correct even before opening (optional but nice)
@@ -1595,7 +1806,7 @@
 
     autoOpenInfoOnce();
 
-    resolveFrameBase().then((base) => {
+    Promise.all([resolveFrameBase(), loadManifest()]).then(([base]) => {
         FRAME_BASE = base;
         USING_LOCAL = base === LOCAL_BASE;
 
@@ -1603,6 +1814,9 @@
             `[PF2026] frames: ${USING_LOCAL ? `local (${LOCAL_BASE}/)` : "remote (GCS)"}`
         );
 
+        if (!SETS[DEFAULT_SET]) DEFAULT_SET = SET_ORDER[0];
+        state.setName = DEFAULT_SET;
+        renderLocationMenu();
         configureSet(DEFAULT_SET, { preservePos: false });
     });
 })();

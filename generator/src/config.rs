@@ -13,6 +13,22 @@ pub const CY_STR: &str = "-0.1374168856037867";
 
 
 
+// Runtime override of the center (`--cx/--cy`, used by the studio server).
+// Strings, not f64: the DBig path parses them at full precision.
+static CENTER: std::sync::OnceLock<(String, String)> = std::sync::OnceLock::new();
+
+pub fn set_center(cx: String, cy: String) {
+    let _ = CENTER.set((cx, cy));
+}
+
+pub fn cx_str() -> &'static str {
+    CENTER.get().map(|c| c.0.as_str()).unwrap_or(CX_STR)
+}
+
+pub fn cy_str() -> &'static str {
+    CENTER.get().map(|c| c.1.as_str()).unwrap_or(CY_STR)
+}
+
 // “barrier” / last main frame you keep
 pub const MAIN_MAX_ZOOM: u32 = 45;
 
