@@ -120,6 +120,10 @@
             "Sloní údolí leží na pravé straně hlavní kardioidy, poblíž jejího hrotu v bodě ¼. Výběžky podél údolí se kroutí do chobotů — řady sloních hlav, které se směrem k hrotu zmenšují.",
             "Střed ponoru jsme dopočítali: je to Misiurewiczův bod M(7,5), kde se orbita nuly po sedmi krocích usadí na odpudivém cyklu délky 5. Množina je kolem něj asymptoticky soběpodobná, takže zoom nikdy neskončí v černé ploše — zhruba každé čtyři oktávy se motiv vrací, pokaždé pootočený.",
         ],
+        feigenbaum: [
+            "Feigenbaumův bod (−1,4011551890…) leží na reálné ose tam, kde končí kaskáda zdvojování period: kruhy period 1, 2, 4, 8, 16… se postupně zmenšují zhruba 4,669krát. To je Feigenbaumova konstanta δ, stejná pro celou třídu dynamických systémů, od kapajícího kohoutku po populační modely.",
+            "Přímo do bodu samotného ponořit nejde, počet iterací tam s každým přiblížením roste tak rychle, že by hluboké snímky zčernaly. Míříme proto na jeho souseda o tři desetitisíciny vlevo, Misiurewiczův bod M(33,16): orbita nuly se po 33 krocích usadí na odpudivém cyklu délky 16. V tomto bodě se 32 chaotických pásů slévá v 16 a tyto body se k Feigenbaumovu blíží se stejným poměrem δ. Kolem něj je množina asymptoticky soběpodobná, takže ponor neskončí v černé ploše.",
+        ],
     };
 
     const SET_ORDER = ["seahorse_valley", "tante_renate", "deep"];

@@ -136,6 +136,10 @@ window.PF_I18N = {
                 "Elephant Valley lies on the right side of the main cardioid, near its cusp at ¼. The outgrowths along the valley curl into trunks — rows of elephant heads that shrink towards the cusp.",
                 "We computed the centre of this dive: it is the Misiurewicz point M(7,5), where the orbit of zero settles after seven steps onto a repelling cycle of length 5. Around it the set is asymptotically self-similar, so the zoom never ends in a black disc — roughly every four octaves the motif returns, rotated each time.",
             ],
+            feigenbaum: [
+                "The Feigenbaum point (−1.4011551890…) lies on the real axis where the period-doubling cascade ends: the discs of period 1, 2, 4, 8, 16… shrink by a factor of about 4.669 each time. That is Feigenbaum's constant δ, the same for a whole class of dynamical systems, from a dripping tap to population models.",
+                "Diving into the point itself doesn't work: the iteration count there grows so fast with every zoom that the deep frames would turn black. So we aim at its neighbour three ten-thousandths to the left, the Misiurewicz point M(33,16): the orbit of zero settles after 33 steps onto a repelling cycle of length 16. Here 32 chaotic bands merge into 16, and these points approach the Feigenbaum point with the same ratio δ. Around it the set is asymptotically self-similar, so the dive never ends in a black disc.",
+            ],
         },
         // Plain-text strings set from app.js (button titles / aria-labels).
         ui: {
