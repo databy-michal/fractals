@@ -207,6 +207,7 @@ button{
 }
 
 .loc-item,
+.loc-nav,
 .lang-item,
 .action-item,
 .dock-item{
@@ -223,12 +224,13 @@ button{
                 color 120ms ease, transform 120ms ease;
 }
 /* Square items */
+.loc-nav,
 .lang-item,
 .action-item{ width: var(--ctl-item); padding: 0; }
 
-.loc-item:hover, .lang-item:hover, .action-item:hover, .dock-item:hover{ background: var(--chip-hover); }
-.loc-item:active, .lang-item:active, .action-item:active, .dock-item:active{ transform: scale(0.98); }
-.loc-item:focus-visible, .lang-item:focus-visible, .action-item:focus-visible, .dock-item:focus-visible{
+.loc-item:hover, .loc-nav:hover, .lang-item:hover, .action-item:hover, .dock-item:hover{ background: var(--chip-hover); }
+.loc-item:active, .loc-nav:active, .lang-item:active, .action-item:active, .dock-item:active{ transform: scale(0.98); }
+.loc-item:focus-visible, .loc-nav:focus-visible, .lang-item:focus-visible, .action-item:focus-visible, .dock-item:focus-visible{
     outline: 2px solid rgba(255,255,255,0.30);
     outline-offset: 2px;
 }
@@ -258,6 +260,63 @@ button{
        item ends instead (still a capsule on narrow columns like zoom). */
     border-radius: calc(var(--ctl-item) / 2 + var(--ctl-pad) + 1px);
 }
+
+/* Location carousel (app.js renderLocWindow): three fixed-width slots
+   (prev · active · next) in .loc-viewport; .loc-track holds one more
+   hidden slot on each side, shifted out by a negative margin, so a step
+   slides the track by one slot and then re-renders it centred. Fixed
+   slots keep the pill the same size whatever the labels — long ones get an
+   ellipsis (the full title is in the tooltip). Fewer than 3 sets: plain
+   row, no arrows (no .is-carousel). */
+#location-menu{ --loc-slot: 116px; }
+.loc-nav{ font-size: 16px; line-height: 1; letter-spacing: 0; color: rgba(255,255,255,0.70); }
+.loc-nav > span{ display: block; transition: transform 120ms ease; }
+#location-menu:not(.is-carousel) .loc-nav{ display: none; }
+.loc-viewport{
+    flex: none;
+    overflow: hidden;
+    /* Item-end radius, not 999px: a tall (vertical) viewport would
+       otherwise clip its items into a capsule. */
+    border-radius: calc(var(--ctl-item) / 2);
+}
+.loc-track{
+    display: flex;
+    gap: var(--ctl-gap);
+}
+#location-menu.is-carousel .loc-viewport{
+    width: calc(3 * var(--loc-slot) + 2 * var(--ctl-gap));
+    height: var(--ctl-item);
+}
+#location-menu.is-carousel .loc-track{
+    margin-left: calc(-1 * (var(--loc-slot) + var(--ctl-gap)));
+    will-change: transform;
+}
+#location-menu.is-carousel .loc-item{
+    flex: 0 0 var(--loc-slot);
+    width: var(--loc-slot);
+    padding: 0 10px;
+    display: block;
+    line-height: calc(var(--ctl-item) - 2px);
+    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+/* Clipped by the viewport: keep the focus ring inside the item */
+.loc-track .loc-item:focus-visible{ outline-offset: -3px; }
+/* Vertical: slots stack, the arrows turn to point up/down */
+#location-menu[data-orient="v"] .loc-track{ flex-direction: column; }
+/* flex-basis follows the main axis: in a column it's the height */
+#location-menu.is-carousel[data-orient="v"] .loc-item{ flex-basis: var(--ctl-item); }
+#location-menu.is-carousel[data-orient="v"] .loc-viewport{
+    width: var(--loc-slot);
+    height: calc(3 * var(--ctl-item) + 2 * var(--ctl-gap));
+}
+#location-menu.is-carousel[data-orient="v"] .loc-track{
+    margin-left: 0;
+    margin-top: calc(-1 * (var(--ctl-item) + var(--ctl-gap)));
+}
+#location-menu[data-orient="v"] .loc-nav{ align-self: center; }
+#location-menu[data-orient="v"] .loc-nav > span{ transform: rotate(90deg); }
 
 /* Generator launcher — shown only to approved users (app.js renderAuth);
    [hidden] restated because .action-item sets display:grid. */
@@ -1247,6 +1306,9 @@ button{
         bottom: auto;
         top: calc(var(--edge) + env(safe-area-inset-top, 0px));
     }
+
+    /* Narrower carousel slots on small screens */
+    #location-menu{ --loc-slot: 76px; }
 
     /* Keep the HUD clear of both side columns */
     .hud-progress{ width: min(260px, 40vw); }

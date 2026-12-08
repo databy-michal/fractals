@@ -377,11 +377,90 @@
         return i >= 0 ? i : 0;
     }
 
+    // -------------------------
+    // Location carousel — three visible slots (prev · active · next) plus a
+    // hidden one each side for the slide. `locCenter` is the SET_ORDER index
+    // in the middle slot and always follows the active set: arrows, a click
+    // on an item, ←/→ and swipes all switch, then it re-centres. With fewer
+    // than 3 sets it's a plain row. Layout/sizes: styles §5 "Location carousel".
+    // -------------------------
+    const locTrack = menu ? menu.querySelector(".loc-track") : null;
+    let locCenter = 0;
+    let locActive = null; // set shown as active (may be scrolled out of view)
+    let locTimer = null; // pending end of a slide
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const LOC_SLIDE_MS = 260;
+
+    function markLocActive() {
+        menuItems.forEach((i) => i.classList.toggle("active", i.dataset.set === locActive));
+    }
+
+    function renderLocWindow() {
+        if (!menu || !locTrack) return;
+        const n = SET_ORDER.length;
+        const carousel = n >= 3;
+        menu.classList.toggle("is-carousel", carousel);
+        const ids = carousel
+            ? [-2, -1, 0, 1, 2].map((k) => SET_ORDER[mod(locCenter + k, n)])
+            : SET_ORDER.slice();
+        menuItems = ids.map((id, slot) => {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "loc-item";
+            b.dataset.set = id;
+            b.textContent = SETS[id].label;
+            b.title = SETS[id].title;
+            if (carousel && (slot === 0 || slot === 4)) {
+                // Off-screen slide-in slots: not focusable, not announced.
+                b.tabIndex = -1;
+                b.setAttribute("aria-hidden", "true");
+            }
+            return b;
+        });
+        locTrack.style.transition = "";
+        locTrack.style.transform = "";
+        locTrack.replaceChildren(...menuItems);
+        markLocActive();
+    }
+
+    function finishLocSlide() {
+        if (locTimer === null) return;
+        clearTimeout(locTimer);
+        locTimer = null;
+        renderLocWindow();
+    }
+
+    // Rotate the window by one slot (dir ±1), sliding unless reduced motion.
+    function locStep(dir) {
+        const n = SET_ORDER.length;
+        if (n < 3) return;
+        finishLocSlide();
+        locCenter = mod(locCenter + dir, n);
+        // Slot distance along whichever axis the widget is laid out on.
+        const a = menuItems[1], b = menuItems[2];
+        const dx = b.offsetLeft - a.offsetLeft;
+        const dy = b.offsetTop - a.offsetTop;
+        if (reducedMotion.matches || (!dx && !dy)) return renderLocWindow();
+        locTrack.style.transition = `transform ${LOC_SLIDE_MS}ms cubic-bezier(0.2, 0.7, 0.2, 1)`;
+        locTrack.style.transform = `translate(${-dir * dx}px, ${-dir * dy}px)`;
+        locTimer = setTimeout(finishLocSlide, LOC_SLIDE_MS + 20);
+    }
+
     function setMenuActive(setName) {
-        if (!menuItems.length) return;
-        menuItems.forEach((i) =>
-            i.classList.toggle("active", i.getAttribute("data-set") === setName)
-        );
+        locActive = setName;
+        markLocActive();
+        const n = SET_ORDER.length;
+        const idx = SET_ORDER.indexOf(setName);
+        if (n < 3 || idx < 0 || idx === locCenter) return;
+        // A neighbour of the centre slides in; anything further jumps.
+        const d = mod(idx - locCenter, n);
+        if (d === 1) locStep(1);
+        else if (d === n - 1) locStep(-1);
+        else {
+            finishLocSlide();
+            locCenter = idx;
+            renderLocWindow();
+        }
     }
 
     function goToSetIndex(i) {
@@ -794,23 +873,19 @@
     // Location menu — delegated, since the items are rebuilt from the manifest.
     function renderLocationMenu() {
         if (!menu) return;
-        menuItems = SET_ORDER.map((id) => {
-            const b = document.createElement("button");
-            b.type = "button";
-            b.className = "loc-item";
-            b.dataset.set = id;
-            b.textContent = SETS[id].label;
-            b.title = SETS[id].title;
-            return b;
-        });
-        menu.replaceChildren(...menuItems);
-        setMenuActive(state.setName);
+        finishLocSlide();
+        locActive = state.setName;
+        locCenter = Math.max(0, SET_ORDER.indexOf(state.setName));
+        renderLocWindow();
         // Width changed: re-place the widget from its saved anchor.
         if (window.PF_WIDGETS) window.PF_WIDGETS.relayout();
     }
 
     if (menu) {
         menu.addEventListener("click", (e) => {
+            const nav = e.target.closest(".loc-nav");
+            // Arrows switch straight to the neighbouring set (like ←/→).
+            if (nav) return nav.dataset.dir === "-1" ? goPrevSet() : goNextSet();
             const item = e.target.closest(".loc-item");
             if (!item) return;
             const idx = SET_ORDER.indexOf(item.getAttribute("data-set"));
@@ -1645,6 +1720,8 @@
         infoBtn: "Info (I)",
         navPrev: "Previous",
         navNext: "Next",
+        locPrev: "Předchozí pohled",
+        locNext: "Další pohled",
         navClose: "Close",
         aboutBtn: "O mně",
         aboutTitle: "O mně",
@@ -1766,6 +1843,13 @@
         if (btnIn) btnIn.title = t("ui", "zoomIn");
         if (btnOut) btnOut.title = t("ui", "zoomOut");
         if (btnInfo) btnInfo.title = t("ui", "infoBtn");
+        if (menu) {
+            menu.querySelectorAll(".loc-nav").forEach((b) => {
+                const k = b.dataset.dir === "-1" ? "locPrev" : "locNext";
+                b.title = t("ui", k);
+                b.setAttribute("aria-label", t("ui", k));
+            });
+        }
         if (infoPrev) infoPrev.setAttribute("aria-label", t("ui", "navPrev"));
         if (infoNext) {
             const n = infoSteps.length || 1;

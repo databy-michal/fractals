@@ -53,15 +53,15 @@
          immutable for a year, so a returning visitor would otherwise pair new
          markup with stale scripts. Bump ASSET_VER on every app.js/styles.css/
          i18n.js change that the markup depends on. -->
-    <link rel="stylesheet" href="styles.css?v=12" />
+    <link rel="stylesheet" href="styles.css?v=13" />
 
-    <script defer src="i18n.js?v=12"></script>
-    <script defer src="widgets.js?v=12"></script>
-    <script defer src="app.js?v=12"></script>
+    <script defer src="i18n.js?v=13"></script>
+    <script defer src="widgets.js?v=13"></script>
+    <script defer src="app.js?v=13"></script>
     <!-- Modules are deferred too and run after app.js; auth.js talks to it via
          window.PF_AUTH + the "pf-auth" event. -->
-    <script defer src="studio.js?v=12"></script>
-    <script type="module" src="auth.js?v=12"></script>
+    <script defer src="studio.js?v=13"></script>
+    <script type="module" src="auth.js?v=13"></script>
 
     <script defer
             src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/katex.min.js"
@@ -108,9 +108,13 @@
 </div>
 
 <div id="location-menu" data-widget="loc" data-orientable role="group" aria-label="Location menu">
-    <button type="button" class="loc-item active" data-set="seahorse_valley" title="Seahorse Valley">Seahorse</button>
-    <button type="button" class="loc-item" data-set="tante_renate" title="Tante Renate">Tante Renate</button>
-    <button type="button" class="loc-item" data-set="deep" title="Deep">Deep</button>
+    <button type="button" class="loc-nav" data-dir="-1"><span aria-hidden="true">‹</span></button>
+    <div class="loc-viewport"><div class="loc-track">
+        <button type="button" class="loc-item active" data-set="seahorse_valley" title="Seahorse Valley">Seahorse</button>
+        <button type="button" class="loc-item" data-set="tante_renate" title="Tante Renate">Tante Renate</button>
+        <button type="button" class="loc-item" data-set="deep" title="Deep">Deep</button>
+    </div></div>
+    <button type="button" class="loc-nav" data-dir="1"><span aria-hidden="true">›</span></button>
 </div>
 
 <div id="lang-menu" data-widget="lang" data-orientable role="group" aria-label="Přepnutí jazyka / Language switch">

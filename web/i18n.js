@@ -134,6 +134,8 @@ window.PF_I18N = {
             zoomOut: "Zoom out (ArrowDown)",// cs: "Zoom out (ArrowDown)"
             infoBtn: "Info (I)",            // cs: "Info (I)"
             navPrev: "Previous",            // cs: "Previous"
+            locPrev: "Previous view",
+            locNext: "Next view",
             navNext: "Next",                // cs: "Next"
             navClose: "Close",              // cs: "Close"
             aboutBtn: "About me",           // cs: "O mně"
