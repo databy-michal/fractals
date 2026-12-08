@@ -1743,6 +1743,8 @@
         studioInvalidCenter: "Zadej střed jako desetinná čísla, např. -0.7746806106269039.",
         studioNoVariant: "Vyber aspoň jednu variantu.",
         studioStop: "Zastavit",
+        studioFrame: "Snímek",
+        studioEta: "zbývá ~{t}",
         studioRenderRest: "Dogenerovat zbylé varianty",
         studioRenderOne: "Dogenerovat jen",
         studioPauseOne: "Pozastavit (rozpracovaný snímek se zahodí):",

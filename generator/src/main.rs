@@ -5,7 +5,7 @@ mod render;
 
 use crate::config::{find_variant, set_center, DEFAULT_VARIANT, F64_MAX_ZOOM, MAIN_MAX_ZOOM, OUT_ROOT};
 use crate::render::{
-    exists_frame, generate_prelude_tail, max_iter_for, prec_digits_for, render_dbig, render_f64_main,
+    exists_frame, generate_prelude_tail, set_current_frame, max_iter_for, prec_digits_for, render_dbig, render_f64_main,
     save_frame,
 };
 use std::fs;
@@ -180,6 +180,7 @@ fn main() {
 
             let max_iter = max_iter_for(z);
             let t0 = Instant::now();
+            set_current_frame(z);
 
             let (img, engine_label) = if z <= F64_MAX_ZOOM {
                 (render_f64_main(v.width, v.height, z as i32, max_iter), "f64")
