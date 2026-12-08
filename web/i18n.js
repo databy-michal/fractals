@@ -158,6 +158,7 @@ window.PF_I18N = {
             studioNoVariant: "Pick at least one variant.",
             studioStop: "Stop",
             studioRenderRest: "Render remaining variants",
+            studioRenderOne: "Render only",
             studioDelete: "Delete",
             studioDeleteConfirm: "Really delete?",
             studioName: "Menu label",

@@ -1667,6 +1667,7 @@
         studioNoVariant: "Vyber aspoň jednu variantu.",
         studioStop: "Zastavit",
         studioRenderRest: "Dogenerovat zbylé varianty",
+        studioRenderOne: "Dogenerovat jen",
         studioDelete: "Smazat",
         studioDeleteConfirm: "Opravdu smazat?",
         studioName: "Název v menu",

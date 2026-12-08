@@ -1010,7 +1010,7 @@ button{
 .win-content .studio-progress li{
     margin: 0;
     display: grid;
-    grid-template-columns: 9ch 1fr 7ch;
+    grid-template-columns: 9ch 1fr 7ch 24px;
     align-items: center;
     gap: 10px;
     font-family: var(--font-mono);
@@ -1033,6 +1033,19 @@ button{
 }
 .studio-progress li[data-state="running"] .studio-bar-fill{ background: var(--accent); }
 .studio-progress li[data-state="done"] .studio-bar-fill{ background: var(--accent-soft); }
+.studio-row-btn{
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 1px solid var(--chip-border);
+    border-radius: var(--radius-chip);
+    background: rgba(255,255,255,0.06);
+    color: var(--ink-mid);
+    font-size: 9px;
+    line-height: 1;
+}
+.studio-row-btn:hover{ background: var(--chip-hover); color: var(--accent); }
+.studio-row-btn:focus-visible{ outline: 2px solid rgba(255,255,255,0.30); outline-offset: 2px; }
 
 .studio-actions,
 .studio-publish{

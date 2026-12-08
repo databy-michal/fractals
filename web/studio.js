@@ -211,9 +211,13 @@
             const fill = el("span", "studio-bar-fill");
             bar.append(fill);
             const count = el("span", "studio-count");
-            li.append(name, bar, count);
+            // Queue just this variant (e.g. the one left half-done) instead of all.
+            const go = el("button", "studio-row-btn", "▶");
+            go.type = "button";
+            go.addEventListener("click", () => act(() => api("POST", `/jobs/${id}/render`, { variants: [v] })));
+            li.append(name, bar, count, go);
             list.append(li);
-            rows[v] = { li, fill, count };
+            rows[v] = { li, fill, count, go };
         });
 
         const error = el("p", "studio-error");
@@ -284,6 +288,11 @@
             btnStop.textContent = t("studioStop");
             btnRest.textContent = t("studioRenderRest");
             btnDel.textContent = t(confirmDelete ? "studioDeleteConfirm" : "studioDelete");
+            VARIANTS.forEach((v) => {
+                const label = `${t("studioRenderOne")} ${v.slice(2).replace("x", "×")}`;
+                rows[v].go.title = label;
+                rows[v].go.setAttribute("aria-label", label);
+            });
             btnPub.textContent = t("studioPublish");
             nameInput.placeholder = t("studioName");
             if (job) update(job);
@@ -308,6 +317,10 @@
                 rows[v].fill.style.width = `${Math.round((100 * s.done) / s.total)}%`;
                 rows[v].count.textContent = s.state === "queued" ? t("stateQueued") : `${s.done}/${s.total}`;
                 rows[v].li.dataset.state = s.state;
+                // Visibility (not display) keeps the row grid aligned.
+                const canQueue = (s.state === "none" || s.state === "partial") && !j.publishing && !j.published;
+                rows[v].go.style.visibility = canQueue ? "" : "hidden";
+                rows[v].go.disabled = !canQueue;
             });
 
             error.hidden = !j.error;
