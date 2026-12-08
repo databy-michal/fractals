@@ -88,6 +88,40 @@
         deep: { label: "Deep", title: "Deep", first: 0, last: 56 },
     };
 
+    // Centres of the sets that predate the manifest (it has none for them):
+    // the generator's CX_STR/CY_STR they were rendered with (git history of
+    // generator/src/config.rs). "deep" isn't known — its view shows none.
+    const BUILTIN_CENTERS = {
+        seahorse_valley: { cx: "-0.743643887037151", cy: "0.13182590420533" },
+        tante_renate: { cx: "-0.7746806106269039", cy: "-0.1374168856037867" },
+    };
+    const DECIMAL_RE = /^-?\d+(\.\d+)?$/;
+    function centerOf(id, entry) {
+        if (entry && DECIMAL_RE.test(entry.cx || "") && DECIMAL_RE.test(entry.cy || "")) {
+            return { cx: entry.cx, cy: entry.cy };
+        }
+        return BUILTIN_CENTERS[id] || null;
+    }
+    Object.keys(SETS).forEach((id) => (SETS[id].center = centerOf(id, null)));
+
+    // Notes for the view window, one string per paragraph (Czech; English in
+    // i18n.js `views`). Keyed by set id; a set without an entry shows
+    // t("ui", "viewPlaceholder").
+    const VIEW_TEXT = {
+        seahorse_valley: [
+            "Údolí mořských koníků je zářez mezi hlavní kardioidou a velkým kruhem periody 2, kolem bodu −0,75 na reálné ose. Okraje množiny se tu stáčejí do dvojitých spirál s ocásky, které připomínají mořské koníky — odtud název.",
+            "Ponor míří k jednomu z nejoblíbenějších cílů hlubokých zoomů. Spirály se opakují ve stále menších měřítcích, ale nikdy ne doslova: Mandelbrotova množina je soběpodobná jen přibližně, každá kopie je trochu jiná.",
+        ],
+        tante_renate: [
+            "Místo pochází ze sbírky Paula Bourka „The Mandelbrot at a Glance“ (2002). Bourke u obrázku uvádí jen souřadnice a krátké poděkování: lokaci mu poslala „teta Renate“.",
+            "Bod leží v dolní polovině údolí mořských koníků — množina je souměrná podle reálné osy, takže je to zrcadlový protějšek oblasti, kam míří první pohled. Bourke ho ukazuje v záběru širokém asi 1,5·10⁻¹²; náš ponor končí zhruba o řád hlouběji.",
+        ],
+        elephant: [
+            "Sloní údolí leží na pravé straně hlavní kardioidy, poblíž jejího hrotu v bodě ¼. Výběžky podél údolí se kroutí do chobotů — řady sloních hlav, které se směrem k hrotu zmenšují.",
+            "Střed ponoru jsme dopočítali: je to Misiurewiczův bod M(7,5), kde se orbita nuly po sedmi krocích usadí na odpudivém cyklu délky 5. Množina je kolem něj asymptoticky soběpodobná, takže zoom nikdy neskončí v černé ploše — zhruba každé čtyři oktávy se motiv vrací, pokaždé pootočený.",
+        ],
+    };
+
     const SET_ORDER = ["seahorse_valley", "tante_renate", "deep"];
 
     const MANIFEST_URL = `${REMOTE_BASE}/index.json`;
@@ -109,6 +143,7 @@
             SETS[e.id] = {
                 label: e.label.slice(0, 40),
                 title: typeof e.title === "string" ? e.title.slice(0, 80) : e.label,
+                center: centerOf(e.id, e),
                 first: 0,
                 last: 56,
             };
@@ -125,9 +160,9 @@
             const res = await fetch(MANIFEST_URL, { cache: "no-cache", signal: ctl.signal });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             if (!applyManifest(await res.json())) throw new Error("no valid sets");
-            console.info(`[PF2026] sets: manifest (${SET_ORDER.length})`);
+            console.info(`[PF2027] sets: manifest (${SET_ORDER.length})`);
         } catch (err) {
-            console.warn("[PF2026] sets manifest unavailable, using built-ins:", err.message || err);
+            console.warn("[PF2027] sets manifest unavailable, using built-ins:", err.message || err);
         } finally {
             clearTimeout(timer);
         }
@@ -203,6 +238,20 @@
     const genResize = document.getElementById("gen-resize");
     const genTitleText = document.getElementById("gen-title-text");
     const btnGen = document.getElementById("btn-gen");
+
+    // View window (about the set on screen) + the PF launcher widget
+    const viewPanel = document.getElementById("view-panel");
+    const viewBackdrop = document.getElementById("view-backdrop");
+    const viewCard = document.getElementById("view-card");
+    const viewHeader = document.getElementById("view-header");
+    const viewMin = document.getElementById("view-min");
+    const viewMax = document.getElementById("view-max");
+    const viewClose = document.getElementById("view-close");
+    const viewResize = document.getElementById("view-resize");
+    const viewContent = document.getElementById("view-content");
+    const viewBody = document.getElementById("view-body");
+    const viewTitleText = document.getElementById("view-title-text");
+    const btnPf = document.getElementById("btn-pf");
     const accountBar = document.getElementById("account-bar");
 
     // Bottom story nav
@@ -523,7 +572,7 @@
                 if (!warnedLocalMiss) {
                     warnedLocalMiss = true;
                     console.warn(
-                        `[PF2026] Missing local frame ${url} — falling back to GCS. ` +
+                        `[PF2027] Missing local frame ${url} — falling back to GCS. ` +
                             `Generate it, or use ?frames=remote.`
                     );
                 }
@@ -620,7 +669,7 @@
         loaderTimer = setTimeout(() => {
             if (loader.classList.contains("visible")) {
                 console.warn(
-                    "[PF2026] Loader failsafe: frames slow or failing, showing stage anyway."
+                    "[PF2027] Loader failsafe: frames slow or failing, showing stage anyway."
                 );
                 hideLoader();
             }
@@ -717,7 +766,7 @@
 
             scheduleWarm(baseInt);
         } catch (e) {
-            console.warn("[PF2026] Image load failed:", e);
+            console.warn("[PF2027] Image load failed:", e);
         }
     }
 
@@ -829,6 +878,7 @@
 
     function configureSet(setName, { preservePos = false } = {}) {
         state.setName = setName;
+        if (viewWin.isOpen()) renderViewInfo();
 
         if (!preservePos) showReticle();
 
@@ -955,7 +1005,9 @@
 
     // Wire buttons (real <button> elements: Enter/Space handled natively).
     // Backdrop / close / min / max are wired inside the window controller.
-    if (btnInfo) btnInfo.addEventListener("click", toggleInfo);
+    // "i" is about the view on screen; the PF story has its own launcher.
+    if (btnInfo) btnInfo.addEventListener("click", () => viewWin.toggle());
+    if (btnPf) btnPf.addEventListener("click", toggleInfo);
     if (btnAbout) btnAbout.addEventListener("click", () => aboutWin.toggle());
 
     // The name in the info story opens the About window — or just raises it if
@@ -1283,7 +1335,69 @@
         resizeGrip: genResize,
     });
 
-    const windows = [infoWin, aboutWin, genWin];
+    const viewWin = createWindowController({
+        panel: viewPanel,
+        backdrop: viewBackdrop,
+        card: viewCard,
+        header: viewHeader,
+        btnMin: viewMin,
+        btnMax: viewMax,
+        btnClose: viewClose,
+        resizeGrip: viewResize,
+        onOpen: () => renderViewInfo(),
+    });
+
+    const windows = [infoWin, aboutWin, genWin, viewWin];
+
+    // -------------------------
+    // View window: name, centre and a paragraph or two about the set on
+    // screen. Texts: VIEW_TEXT below (cs) / PF_I18N.en.views (en), keyed by
+    // set id — a set without one shows a placeholder. Rebuilt on set and
+    // language switches (textContent only: titles come from the manifest).
+    // -------------------------
+    function viewParagraphs(id) {
+        const en = lang === "en" && window.PF_I18N && window.PF_I18N.en && window.PF_I18N.en.views;
+        const list = (en && en[id]) || VIEW_TEXT[id];
+        return Array.isArray(list) && list.length ? list : [t("ui", "viewPlaceholder")];
+    }
+
+    function renderViewInfo() {
+        if (!viewBody) return;
+        const id = state.setName;
+        const set = id && SETS[id];
+        if (!set) return;
+        const h = document.createElement("h2");
+        h.textContent = set.title;
+        const nodes = [h];
+
+        if (set.center) {
+            const dl = document.createElement("dl");
+            dl.className = "view-coords";
+            dl.setAttribute("aria-label", t("ui", "viewCenter"));
+            [["Re", set.center.cx], ["Im", set.center.cy]].forEach(([k, v]) => {
+                const dt = document.createElement("dt");
+                dt.textContent = k;
+                const dd = document.createElement("dd");
+                dd.textContent = v;
+                dl.append(dt, dd);
+            });
+            const cap = document.createElement("p");
+            cap.className = "view-coords-cap muted";
+            cap.textContent = t("ui", "viewCenter");
+            nodes.push(cap, dl);
+        }
+
+        const placeholder = !VIEW_TEXT[id] && !(lang === "en" && window.PF_I18N?.en?.views?.[id]);
+        viewParagraphs(id).forEach((text) => {
+            const p = document.createElement("p");
+            p.textContent = text;
+            if (placeholder) p.className = "muted";
+            nodes.push(p);
+        });
+        viewBody.replaceChildren(...nodes);
+        if (lang === "cs") applyCzechTypography(viewBody);
+        if (viewContent) viewContent.scrollTop = 0;
+    }
 
     // -------------------------
     // Auth → UI (state comes from auth.js via window.PF_AUTH / "pf-auth").
@@ -1369,9 +1483,10 @@
     // Inputs
     // -------------------------
 
-    // Set switching (only when no window is open)
+    // Set switching (only when no window is open — except the view window,
+    // which follows the switch, so ←/→ can page through the views' notes)
     window.addEventListener("keydown", (e) => {
-        if (anyWindowOpen()) return;
+        if (windows.some((w) => w !== viewWin && w.isActive())) return;
 
         const t = e.target;
         const typing =
@@ -1389,11 +1504,21 @@
 
     // Window keys (info toggle, Escape, step navigation)
     window.addEventListener("keydown", (e) => {
-        // toggle any time
-        if (e.key === "i" || e.key === "I") {
-            e.preventDefault();
-            toggleInfo();
-            return;
+        // Toggles: I = the view window, P = the PF story. Not while typing
+        // (the studio has text fields) or with a modifier (browser shortcuts).
+        const tg = e.target;
+        const typing = tg && (tg.tagName === "INPUT" || tg.tagName === "TEXTAREA" || tg.isContentEditable);
+        if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            if (e.key === "i" || e.key === "I") {
+                e.preventDefault();
+                viewWin.toggle();
+                return;
+            }
+            if (e.key === "p" || e.key === "P") {
+                e.preventDefault();
+                toggleInfo();
+                return;
+            }
         }
 
         const top = topOpenWindow();
@@ -1717,7 +1842,11 @@
         closeLabel: "Zavřít",
         zoomIn: "Zoom in (ArrowUp)",
         zoomOut: "Zoom out (ArrowDown)",
-        infoBtn: "Info (I)",
+        infoBtn: "O pohledu (I)",
+        pfBtn: "PF 2027 (P)",
+        viewTitle: "Pohled",
+        viewCenter: "Střed záběru",
+        viewPlaceholder: "Popis tohoto pohledu teprve doplním.",
         navPrev: "Previous",
         navNext: "Next",
         locPrev: "Předchozí pohled",
@@ -1828,6 +1957,8 @@
         if (aboutTitleText) aboutTitleText.textContent = t("ui", "aboutTitle");
         if (genTitleText) genTitleText.textContent = t("ui", "genTitle");
         if (genCard) genCard.setAttribute("aria-label", t("ui", "genTitle"));
+        if (viewTitleText) viewTitleText.textContent = t("ui", "viewTitle");
+        if (viewCard) viewCard.setAttribute("aria-label", t("ui", "viewTitle"));
         if (btnGen) btnGen.title = t("ui", "genBtn");
         renderAuth();
         // Runtime-managed chrome strings, respecting current window state.
@@ -1845,6 +1976,8 @@
         if (btnIn) btnIn.title = t("ui", "zoomIn");
         if (btnOut) btnOut.title = t("ui", "zoomOut");
         if (btnInfo) btnInfo.title = t("ui", "infoBtn");
+        if (btnPf) btnPf.title = t("ui", "pfBtn");
+        renderViewInfo();
         if (menu) {
             menu.querySelectorAll(".loc-nav").forEach((b) => {
                 const k = b.dataset.dir === "-1" ? "locPrev" : "locNext";
@@ -1900,7 +2033,7 @@
         USING_LOCAL = base === LOCAL_BASE;
 
         console.info(
-            `[PF2026] frames: ${USING_LOCAL ? `local (${LOCAL_BASE}/)` : "remote (GCS)"}`
+            `[PF2027] frames: ${USING_LOCAL ? `local (${LOCAL_BASE}/)` : "remote (GCS)"}`
         );
 
         if (!SETS[DEFAULT_SET]) DEFAULT_SET = SET_ORDER[0];

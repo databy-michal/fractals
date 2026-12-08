@@ -1,5 +1,5 @@
 /* ==========================================================================
-   PF 2026 — auth.js  (ES module)
+   PF 2027 — auth.js  (ES module)
    Sign-in for approved users → advanced features (the generator, TBD).
 
    Identity: Firebase Auth, Google provider. "Approved" = the custom claim

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   PF 2026 — studio.js
+   PF 2027 — studio.js
    UI of the generator window (#gen-*). Talks to the LOCAL studio server
    (studio/server.js, 127.0.0.1:8787) with the user's Firebase ID token;
    the server re-verifies it and the `advanced` claim.

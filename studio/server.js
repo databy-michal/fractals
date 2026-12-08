@@ -1,5 +1,5 @@
 /* ==========================================================================
-   PF 2026 — studio server (LOCAL ONLY)
+   PF 2027 — studio server (LOCAL ONLY)
 
    Backend of the generator window (web/studio.js). Two steps:
      1. render — runs the Rust generator for a center (cx, cy) into

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   PF 2026 — styles.css
+   PF 2027 — styles.css
 
    1. Design tokens
    2. Base / resets
@@ -369,6 +369,10 @@ button{
     left: calc(var(--edge) + env(safe-area-inset-left, 0px));
     bottom: calc(var(--edge) + env(safe-area-inset-bottom, 0px));
 }
+#btn-pf{
+    top: calc(var(--edge) + env(safe-area-inset-top, 0px));
+    left: calc(var(--edge) + env(safe-area-inset-left, 0px));
+}
 
 /* =========================
    7. (merged into §5/§6 — number kept so later sections don't renumber)
@@ -382,6 +386,29 @@ button{
     border-radius: var(--radius-chip);
 }
 #btn-about:focus-visible{ outline: 2px solid rgba(255,255,255,0.30); outline-offset: 3px; }
+
+/* PF launcher — opens the PF story window. A lone round chip, same size and
+   chrome as the avatar, lettered like the "i" in the zoom widget. */
+#btn-pf{
+    width: var(--ctl-h);
+    height: var(--ctl-h);
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-chip);
+    border: 1px solid var(--chip-border);
+    background: var(--chip-bg);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    box-shadow: 0 4px 18px rgba(0,0,0,0.45);
+    color: rgba(255,255,255,0.90);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 1;
+    letter-spacing: 0.5px;
+    transition: background 120ms ease, border-color 120ms ease;
+}
+#btn-pf:hover{ background: var(--chip-hover); border-color: rgba(255,255,255,0.28); }
+#btn-pf:focus-visible{ outline: 2px solid rgba(255,255,255,0.30); outline-offset: 3px; }
 
 .about-avatar{
     display: block;
@@ -937,6 +964,42 @@ button{
 .account-bar strong{ color: var(--ink-mid); font-weight: 500; }
 .account-note{ flex-basis: 100%; order: 2; }
 
+/* View window — name, centre, notes on the set on screen (app.js renderViewInfo) */
+#view-card{
+    width: min(480px, calc(100vw - 48px));
+    max-height: min(70dvh, 620px);
+}
+.view-body{
+    max-width: var(--measure);
+    margin-left: auto;
+    margin-right: auto;
+}
+.win-content .view-coords-cap{
+    margin: 4px 0 6px;
+    font-size: 12px;
+    letter-spacing: 0.5px;
+}
+.view-coords{
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px 12px;
+    margin: 0 0 18px;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.08);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.6;
+}
+.view-coords dt{ color: var(--ink-faint); }
+.view-coords dd{
+    margin: 0;
+    color: var(--ink-mid);
+    overflow-wrap: anywhere; /* 60-digit centres must wrap, not overflow */
+    user-select: all;        /* one click selects the number for copying */
+}
+
 /* Generator window + studio UI (web/studio.js) */
 #gen-card{
     width: min(640px, calc(100vw - 48px));
@@ -1314,6 +1377,15 @@ button{
         /* sit 8px above the lang column: 2 items + gap + padding + border */
         bottom: calc(var(--edge) + env(safe-area-inset-bottom, 0px)
                      + 2 * var(--ctl-item) + var(--ctl-gap) + 2 * var(--ctl-pad) + 2px + 8px);
+    }
+
+    /* PF launcher on top of that column, 8px above the avatar */
+    #btn-pf{
+        top: auto;
+        left: calc(var(--edge) + env(safe-area-inset-left, 0px));
+        bottom: calc(var(--edge) + env(safe-area-inset-bottom, 0px)
+                     + 2 * var(--ctl-item) + var(--ctl-gap) + 2 * var(--ctl-pad) + 2px + 8px
+                     + var(--ctl-h) + 8px);
     }
 
     /* Bottom-left belongs to the avatar + CZ/EN column here, so the window

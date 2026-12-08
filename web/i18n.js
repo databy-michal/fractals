@@ -1,5 +1,5 @@
 /* ==========================================================================
-   PF 2026 — i18n.js
+   PF 2027 — i18n.js
 
    English translation dictionary. Czech is the source language and lives
    directly in index.html (info steps) and app.js (CS_UI runtime strings) —
@@ -21,11 +21,11 @@ window.PF_I18N = {
         // innerHTML per info step — keys match data-i18n in index.html.
         steps: {
             "step-pf": `
-                <h2>Pour féliciter 2026</h2>
+                <h2>Pour féliciter 2027</h2>
 
                 <p>As my New Year’s card for this year I generated a few views into the fractal structure of the so-called Mandelbrot set.</p>
 
-                <p>I wish you all the best, and not only in 2026. Be the best version of yourself and replace (at least for today) the noisy explosions of “fun” fireworks with the quiet calm of the endless variations of fractal geometry.</p>
+                <p>I wish you all the best, and not only in 2027. Be the best version of yourself and replace (at least for today) the noisy explosions of “fun” fireworks with the quiet calm of the endless variations of fractal geometry.</p>
 
                 <p class="muted">Be the best version of yourself.</p>
                 <p class="muted tip">
@@ -79,7 +79,7 @@ window.PF_I18N = {
                     My name is <button type="button" class="link-inline" data-open-about
                         aria-haspopup="dialog">Michal Filípek</button>. I am chaotically good and my hands are dirty with data.
                     The last 5 years at <a
-                        href="https://www.databy.io/?utm_source=social&utm_medium=social&utm_campaign=pf2026michal"
+                        href="https://www.databy.io/?utm_source=social&utm_medium=social&utm_campaign=pf2027michal"
                         target="_blank" rel="noopener">databy.io</a>.
                 </p>
             `,
@@ -111,7 +111,7 @@ window.PF_I18N = {
                 <ul class="about-links">
                     <li><a href="https://www.linkedin.com/in/michal-filipek/" target="_blank" rel="noopener">LinkedIn</a></li>
                     <li><a href="https://github.com/databy-michal" target="_blank" rel="noopener">GitHub</a></li>
-                    <li><a href="https://www.databy.io/?utm_source=social&utm_medium=social&utm_campaign=pf2026michal" target="_blank" rel="noopener">databy.io</a></li>
+                    <li><a href="https://www.databy.io/?utm_source=social&utm_medium=social&utm_campaign=pf2027michal" target="_blank" rel="noopener">databy.io</a></li>
                     <li hidden><button type="button" class="link-inline" data-reset-layout>Reset layout</button></li>
                 </ul>
             `,
@@ -122,6 +122,21 @@ window.PF_I18N = {
             `,
         },
 
+        // View window notes, keyed by set id (cs: VIEW_TEXT in app.js).
+        views: {
+            seahorse_valley: [
+                "Seahorse Valley is the notch between the main cardioid and the large period-2 disc, around −0.75 on the real axis. The boundary curls into double spirals with tails that look like seahorses — hence the name.",
+                "The dive heads for one of the favourite targets of deep zooms. The spirals repeat at ever smaller scales, but never exactly: the Mandelbrot set is only approximately self-similar, every copy is a little different.",
+            ],
+            tante_renate: [
+                "This spot comes from Paul Bourke's collection “The Mandelbrot at a Glance” (2002). Next to the picture Bourke gives only the coordinates and a short credit: the location was sent in by “Tante Renate”.",
+                "The point lies in the lower half of Seahorse Valley — the set is symmetric about the real axis, so this is the mirror image of the region the first view dives into. Bourke shows it about 1.5·10⁻¹² across; our dive ends roughly one order of magnitude deeper.",
+            ],
+            elephant: [
+                "Elephant Valley lies on the right side of the main cardioid, near its cusp at ¼. The outgrowths along the valley curl into trunks — rows of elephant heads that shrink towards the cusp.",
+                "We computed the centre of this dive: it is the Misiurewicz point M(7,5), where the orbit of zero settles after seven steps onto a repelling cycle of length 5. Around it the set is asymptotically self-similar, so the zoom never ends in a black disc — roughly every four octaves the motif returns, rotated each time.",
+            ],
+        },
         // Plain-text strings set from app.js (button titles / aria-labels).
         ui: {
             minimize: "Minimize",           // cs: "Minimalizovat"
@@ -132,7 +147,11 @@ window.PF_I18N = {
             closeLabel: "Close",            // cs: "Zavřít"
             zoomIn: "Zoom in (ArrowUp)",    // cs: "Zoom in (ArrowUp)"
             zoomOut: "Zoom out (ArrowDown)",// cs: "Zoom out (ArrowDown)"
-            infoBtn: "Info (I)",            // cs: "Info (I)"
+            infoBtn: "About this view (I)",
+            pfBtn: "PF 2027 (P)",
+            viewTitle: "View",
+            viewCenter: "Centre of the zoom",
+            viewPlaceholder: "A description of this view is coming soon.",
             navPrev: "Previous",            // cs: "Previous"
             locPrev: "Previous view",
             locNext: "Next view",
