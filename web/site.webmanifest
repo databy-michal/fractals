@@ -1,6 +1,6 @@
 {
-  "name": "Mandelbrot set PF2026",
-  "short_name": "PF2026",
+  "name": "Mandelbrot set PF2027",
+  "short_name": "PF2027",
   "icons": [
     { "src": "/android-chrome-192x192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "/android-chrome-512x512.png", "sizes": "512x512", "type": "image/png" }

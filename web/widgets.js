@@ -1,5 +1,5 @@
 /* ==========================================================================
-   PF 2026 — widgets.js
+   PF 2027 — widgets.js
    Hold-to-move for the floating controls ([data-widget]).
 
    Gesture — two ways to pick a widget up, from anywhere on it (its
