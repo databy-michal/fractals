@@ -8,11 +8,12 @@ use rayon::prelude::*;
 use std::fs;
 use std::path::Path;
 use std::str::FromStr;
+use std::io::Write;
 use std::sync::{
-    atomic::{AtomicBool, AtomicUsize, Ordering},
+    atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering},
     Arc,
 };
-use std::thread;
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use crate::config::{
@@ -66,6 +67,73 @@ pub fn frame_path(out_dir: &str, i: u32) -> String {
 
 pub fn exists_frame(out_dir: &str, i: u32) -> bool {
     Path::new(&frame_path(out_dir, i)).exists()
+}
+
+// =====================
+// ROW PROGRESS (for the studio)
+// =====================
+// indicatif only draws on a TTY, and the studio reads our stdout through a
+// pipe. With PF_PROGRESS set, every render prints machine-readable lines
+//     ⏳ frame=<index> rows=<done>/<total>
+// — one when it starts, then at most every 500 ms while rows complete.
+static CURRENT_FRAME: AtomicU32 = AtomicU32::new(0);
+
+/// Which output frame the next render belongs to (callers know, the
+/// renderers don't).
+pub fn set_current_frame(i: u32) {
+    CURRENT_FRAME.store(i, Ordering::Relaxed);
+}
+
+struct RowProgress {
+    done: Arc<AtomicUsize>,
+    stop: Arc<AtomicBool>,
+    handle: Option<JoinHandle<()>>,
+}
+
+impl RowProgress {
+    fn start(total: u32) -> Self {
+        let done = Arc::new(AtomicUsize::new(0));
+        let stop = Arc::new(AtomicBool::new(false));
+        let handle = std::env::var_os("PF_PROGRESS").map(|_| {
+            let frame = CURRENT_FRAME.load(Ordering::Relaxed);
+            let (done, stop) = (done.clone(), stop.clone());
+            thread::spawn(move || {
+                let emit = |n: usize| {
+                    println!("⏳ frame={frame} rows={n}/{total}");
+                    let _ = std::io::stdout().flush();
+                };
+                emit(0);
+                let mut last = 0;
+                'outer: loop {
+                    for _ in 0..5 {
+                        thread::sleep(Duration::from_millis(100));
+                        if stop.load(Ordering::Relaxed) {
+                            break 'outer;
+                        }
+                    }
+                    let n = done.load(Ordering::Relaxed);
+                    if n != last {
+                        emit(n);
+                        last = n;
+                    }
+                }
+            })
+        });
+        RowProgress { done, stop, handle }
+    }
+
+    fn row_done(&self) {
+        self.done.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+impl Drop for RowProgress {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(h) = self.handle.take() {
+            let _ = h.join();
+        }
+    }
 }
 
 // Save as WEBP
@@ -123,6 +191,7 @@ pub fn generate_prelude_tail(
         // fade-in from black
         let fade = smoothstep(t).powf(1.25);
 
+        set_current_frame(idx);
         let img = render_f64_prelude(width, height, exp, PRELUDE_MAX_ITER, cx, cy, fade);
         save_frame(out_dir, idx, &img);
         idx += 1;
@@ -188,6 +257,7 @@ fn render_f64_generic(
 
     let row_stride = (width as usize) * 3;
     let mut buf = vec![0u8; row_stride * (height as usize)];
+    let progress = RowProgress::start(height);
 
     buf.par_chunks_mut(row_stride)
         .enumerate()
@@ -210,7 +280,9 @@ fn render_f64_generic(
 
                 x += dx;
             }
+            progress.row_done();
         });
+    drop(progress);
 
     RgbImage::from_raw(width, height, buf).unwrap()
 }
@@ -270,6 +342,7 @@ pub fn render_dbig(width: u32, height: u32, z: u32, max_iter: usize, prec: usize
     pb.set_message(format!("DBig z={z}"));
 
     let done_rows = Arc::new(AtomicUsize::new(0));
+    let progress = RowProgress::start(height);
     let stop_flag = Arc::new(AtomicBool::new(false));
 
     let pb_ui = pb.clone();
@@ -311,7 +384,9 @@ pub fn render_dbig(width: u32, height: u32, z: u32, max_iter: usize, prec: usize
             }
 
             done_rows.fetch_add(1, Ordering::Relaxed);
+            progress.row_done();
         });
+    drop(progress);
 
     stop_flag.store(true, Ordering::Relaxed);
     let _ = ui_handle.join();

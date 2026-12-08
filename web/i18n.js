@@ -159,6 +159,8 @@ window.PF_I18N = {
             studioInvalidCenter: "Enter the center as decimals, e.g. -0.7746806106269039.",
             studioNoVariant: "Pick at least one variant.",
             studioStop: "Stop",
+            studioFrame: "Frame",
+            studioEta: "~{t} left",
             studioRenderRest: "Render remaining variants",
             studioRenderOne: "Render only",
             studioPauseOne: "Pause (the frame in progress is discarded):",

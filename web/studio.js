@@ -191,6 +191,14 @@
         return frameUrl(job.id, v, Math.min(job.variants[v].done - 1, 45));
     }
 
+    function fmtDuration(ms) {
+        const s = Math.max(1, Math.round(ms / 1000));
+        if (s < 60) return `${s} s`;
+        const m = Math.round(s / 60);
+        if (m < 60) return `${m} min`;
+        return `${Math.floor(m / 60)} h ${m % 60} min`;
+    }
+
     function createCard(id) {
         const card = el("article", "studio-job");
         const head = el("header", "studio-job-head");
@@ -201,6 +209,18 @@
         const thumb = el("img", "studio-thumb");
         thumb.alt = "";
         thumb.decoding = "async";
+
+        // The frame in progress (under the thumbnail of the last finished one):
+        // "Snímek 41 · 1920×1080 ……… 63 % · zbývá ~4 min" + its own bar.
+        const now = el("div", "studio-now");
+        const nowHead = el("div", "studio-now-head");
+        const nowLabel = el("span");
+        const nowStat = el("span", "studio-now-stat");
+        nowHead.append(nowLabel, nowStat);
+        const nowBar = el("span", "studio-bar");
+        const nowFill = el("span", "studio-bar-fill");
+        nowBar.append(nowFill);
+        now.append(nowHead, nowBar);
 
         const list = el("ul", "studio-progress");
         const rows = {};
@@ -249,7 +269,7 @@
         const pubStatus = el("p", "studio-pubstatus muted");
         const published = el("p", "studio-published");
 
-        card.append(head, thumb, list, error, actions, pub, pubStatus, published);
+        card.append(head, thumb, now, list, error, actions, pub, pubStatus, published);
 
         let job = null;
         let confirmDelete = false;
@@ -315,6 +335,19 @@
             const src = previewSrc(j);
             thumb.hidden = !src;
             if (src && thumb.getAttribute("src") !== src) thumb.src = src;
+
+            const f = j.frame;
+            now.hidden = !f;
+            if (f) {
+                const pct = f.total ? f.rows / f.total : 0;
+                nowLabel.textContent = `${t("studioFrame")} ${f.index} · ${f.variant.slice(2).replace("x", "×")}`;
+                // Rows finish out of order and unevenly, so this is a rough guess.
+                const eta = f.rows > 0 && f.rows < f.total
+                    ? ` · ${t("studioEta").replace("{t}", fmtDuration((f.elapsedMs * (f.total - f.rows)) / f.rows))}`
+                    : "";
+                nowStat.textContent = `${Math.floor(pct * 100)} %${eta}`;
+                nowFill.style.width = `${(pct * 100).toFixed(1)}%`;
+            }
 
             VARIANTS.forEach((v) => {
                 const s = j.variants[v];

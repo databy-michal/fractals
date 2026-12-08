@@ -185,6 +185,16 @@ async function jobView(meta) {
         busy: !!(current && current.jobId === meta.id) || queue.some((q) => q.jobId === meta.id),
         publishing: publishing.get(meta.id) || null,
         lastFrame: current && current.jobId === meta.id ? current.lastFrame : null,
+        // The frame in progress: rows done of total, ms spent on it so far.
+        frame: current && current.jobId === meta.id && current.frame
+            ? {
+                variant: current.variant,
+                index: current.frame.index,
+                rows: current.frame.rows,
+                total: current.frame.total,
+                elapsedMs: Date.now() - current.frame.startedAt,
+            }
+            : null,
     };
 }
 
@@ -195,8 +205,14 @@ function pump() {
     if (!meta) return pump();
 
     const args = [variant, "--cx", meta.cx, "--cy", meta.cy, "--out", jobDir(jobId)];
-    const child = spawn(GEN_BIN, args, { cwd: GEN_DIR, stdio: ["ignore", "pipe", "pipe"] });
-    current = { jobId, variant, child, lastFrame: null, cancelled: false };
+    // PF_PROGRESS: the generator reports rows of the frame in progress.
+    const child = spawn(GEN_BIN, args, {
+        cwd: GEN_DIR,
+        stdio: ["ignore", "pipe", "pipe"],
+        env: { ...process.env, PF_PROGRESS: "1" },
+    });
+    // frame: { index, rows, total, startedAt } — the frame being rendered.
+    current = { jobId, variant, child, lastFrame: null, frame: null, cancelled: false };
     let errTail = "";
 
     let buf = "";
@@ -207,7 +223,17 @@ function pump() {
             const line = buf.slice(0, nl);
             buf = buf.slice(nl + 1);
             const m = /Saved .*frame_(\d{5})\.webp/.exec(line);
-            if (m && current) current.lastFrame = { variant, index: Number(m[1]) };
+            if (m && current) {
+                current.lastFrame = { variant, index: Number(m[1]) };
+                current.frame = null;
+            }
+            // Not anchored: a DBig frame's "[prec: N] " precedes it on the line.
+            const p = /⏳ frame=(\d+) rows=(\d+)\/(\d+)/.exec(line);
+            if (p && current) {
+                const index = Number(p[1]);
+                const startedAt = current.frame && current.frame.index === index ? current.frame.startedAt : Date.now();
+                current.frame = { index, rows: Number(p[2]), total: Number(p[3]), startedAt };
+            }
         }
     });
     child.stderr.on("data", (d) => (errTail = (errTail + d).slice(-2000)));
