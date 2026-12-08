@@ -1,0 +1,15 @@
+{
+  "name": "pf2026-studio",
+  "private": true,
+  "description": "Local-only backend of the generator window: render + publish sets.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "firebase-admin": "14.5.1"
+  }
+}

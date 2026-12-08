@@ -3,7 +3,7 @@
 mod config;
 mod render;
 
-use crate::config::{find_variant, DEFAULT_VARIANT, F64_MAX_ZOOM, MAIN_MAX_ZOOM, OUT_ROOT};
+use crate::config::{find_variant, set_center, DEFAULT_VARIANT, F64_MAX_ZOOM, MAIN_MAX_ZOOM, OUT_ROOT};
 use crate::render::{
     exists_frame, generate_prelude_tail, max_iter_for, prec_digits_for, render_dbig, render_f64_main,
     save_frame,
@@ -18,6 +18,9 @@ struct Args {
     to: u32,
     main_only: bool,
     prelude_only: bool,
+    cx: Option<String>,
+    cy: Option<String>,
+    out: Option<String>,
 }
 
 fn parse_args() -> Args {
@@ -27,6 +30,9 @@ fn parse_args() -> Args {
         to: MAIN_MAX_ZOOM,
         main_only: false,
         prelude_only: false,
+        cx: None,
+        cy: None,
+        out: None,
     };
 
     let mut it = std::env::args().skip(1).peekable();
@@ -56,6 +62,9 @@ fn parse_args() -> Args {
                     out.to = v.parse().unwrap_or(out.to);
                 }
             }
+            "--cx" => out.cx = it.next(),
+            "--cy" => out.cy = it.next(),
+            "--out" => out.out = it.next(),
             "--main-only" => out.main_only = true,
             "--prelude-only" => out.prelude_only = true,
             "--help" | "-h" => {
@@ -73,6 +82,17 @@ fn parse_args() -> Args {
         std::process::exit(2);
     }
 
+    if out.cx.is_some() != out.cy.is_some() {
+        eprintln!("--cx and --cy go together.");
+        std::process::exit(2);
+    }
+    for c in [&out.cx, &out.cy].into_iter().flatten() {
+        if !is_decimal(c) {
+            eprintln!("Invalid coordinate '{c}': expected a plain decimal like -0.7746806106269039");
+            std::process::exit(2);
+        }
+    }
+
     if out.to > MAIN_MAX_ZOOM {
         out.to = MAIN_MAX_ZOOM;
     }
@@ -83,12 +103,28 @@ fn parse_args() -> Args {
     out
 }
 
+// Plain decimal only ("-0.77468", "0.25") — what both f64 and DBig parse.
+fn is_decimal(s: &str) -> bool {
+    let body = s.strip_prefix('-').unwrap_or(s);
+    let mut parts = body.splitn(2, '.');
+    let int = parts.next().unwrap_or("");
+    let frac = parts.next();
+    !int.is_empty()
+        && int.chars().all(|c| c.is_ascii_digit())
+        && frac.map_or(true, |f| !f.is_empty() && f.chars().all(|c| c.is_ascii_digit()))
+        && s.len() <= 64
+}
+
 fn print_help_and_exit() -> ! {
     eprintln!(
         r#"
 Usage:
   cargo run --release -- <variant_key>
   cargo run --release -- --variant <variant_key> [--from N --to N] [--main-only|--prelude-only]
+                         [--cx <decimal> --cy <decimal>] [--out <dir>]
+
+  --cx/--cy  center (default: CX_STR/CY_STR in config.rs)
+  --out      output root; frames go to <out>/<variant>/ (default: OUT_ROOT)
 
 Examples:
   cargo run --release -- l_2560x1440
@@ -118,7 +154,11 @@ fn main() {
         }
     };
 
-    let out_dir = format!("{}/{}", OUT_ROOT, v.key);
+    if let (Some(cx), Some(cy)) = (args.cx.clone(), args.cy.clone()) {
+        set_center(cx, cy);
+    }
+    let out_root = args.out.clone().unwrap_or_else(|| OUT_ROOT.to_string());
+    let out_dir = format!("{}/{}", out_root, v.key);
     fs::create_dir_all(&out_dir).unwrap();
 
     println!("==============================");

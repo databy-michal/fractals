@@ -68,3 +68,11 @@ build/
 *.p12
 *.json
 !.vscode/*.json
+# Firebase emulator config is not a secret (see firebase.json); its local
+# state (accounts, claims) is persisted per machine and stays out of git.
+!firebase.json
+.firebase-emulator/
+firebase-debug.log
+# Studio server (local backend of the generator window)
+!studio/package.json
+!studio/package-lock.json

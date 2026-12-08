@@ -16,7 +16,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::config::{
-    CX_STR, CY_STR, FILE_DIGITS, FILE_EXT, FILE_PREFIX, GLOBAL_CX, GLOBAL_CY, PRELUDE_BLACK_ESCAPE_CUTOFF,
+    cx_str, cy_str, FILE_DIGITS, FILE_EXT, FILE_PREFIX, GLOBAL_CX, GLOBAL_CY, PRELUDE_BLACK_ESCAPE_CUTOFF,
     PRELUDE_MAX_EXP, PRELUDE_MAX_ITER, PRELUDE_MIN_EXP,
 };
 
@@ -71,10 +71,16 @@ pub fn exists_frame(out_dir: &str, i: u32) -> bool {
 // Save as WEBP
 pub fn save_frame(out_dir: &str, i: u32, img: &RgbImage) {
     let path = frame_path(out_dir, i);
+    // Write to a temp name, then rename: a run killed mid-write (the studio's
+    // "stop") must not leave a truncated frame that exists_frame() would
+    // later skip as done.
+    let tmp = format!("{path}.part");
 
     let dynimg = DynamicImage::ImageRgb8(img.clone());
-    let mut file = std::fs::File::create(&path).unwrap();
+    let mut file = std::fs::File::create(&tmp).unwrap();
     dynimg.write_to(&mut file, ImageFormat::WebP).unwrap();
+    drop(file);
+    fs::rename(&tmp, &path).unwrap();
 
     println!("✅ Saved {}", path);
 }
@@ -88,8 +94,8 @@ pub fn generate_prelude_tail(
     height: u32,
     main_last: u32,
 ) -> u32 {
-    let target_cx: f64 = CX_STR.parse().unwrap();
-    let target_cy: f64 = CY_STR.parse().unwrap();
+    let target_cx: f64 = cx_str().parse().unwrap();
+    let target_cy: f64 = cy_str().parse().unwrap();
 
     let mut idx = main_last + 1;
 
@@ -144,8 +150,8 @@ pub fn generate_prelude_tail(
 // FAST PATH (f64) — MAIN / PRELUDE
 // =====================
 pub fn render_f64_main(width: u32, height: u32, exp: i32, max_iter: usize) -> RgbImage {
-    let cx: f64 = CX_STR.parse().unwrap();
-    let cy: f64 = CY_STR.parse().unwrap();
+    let cx: f64 = cx_str().parse().unwrap();
+    let cy: f64 = cy_str().parse().unwrap();
     render_f64_generic(width, height, exp, max_iter, cx, cy, ColorMode::Normal { fade: 1.0 })
 }
 
@@ -234,8 +240,8 @@ fn mandelbrot_iter_f64(cx: f64, cy: f64, max_iter: usize) -> f64 {
 // DEEP PATH (DBig)
 // =====================
 pub fn render_dbig(width: u32, height: u32, z: u32, max_iter: usize, prec: usize) -> RgbImage {
-    let cx = DBig::from_str(CX_STR).unwrap().with_precision(prec).value();
-    let cy = DBig::from_str(CY_STR).unwrap().with_precision(prec).value();
+    let cx = DBig::from_str(cx_str()).unwrap().with_precision(prec).value();
+    let cy = DBig::from_str(cy_str()).unwrap().with_precision(prec).value();
 
     let two = DBig::from(2);
     let four = DBig::from(4);
