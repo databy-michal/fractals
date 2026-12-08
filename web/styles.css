@@ -1045,6 +1045,7 @@ button{
     line-height: 1;
 }
 .studio-row-btn:hover{ background: var(--chip-hover); color: var(--accent); }
+.studio-row-btn[data-action="pause"]{ color: var(--accent); border-color: var(--accent-soft); }
 .studio-row-btn:focus-visible{ outline: 2px solid rgba(255,255,255,0.30); outline-offset: 2px; }
 
 .studio-actions,

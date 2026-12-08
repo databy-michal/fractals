@@ -159,6 +159,8 @@ window.PF_I18N = {
             studioStop: "Stop",
             studioRenderRest: "Render remaining variants",
             studioRenderOne: "Render only",
+            studioPauseOne: "Pause (the frame in progress is discarded):",
+            studioDequeueOne: "Remove from queue:",
             studioDelete: "Delete",
             studioDeleteConfirm: "Really delete?",
             studioName: "Menu label",

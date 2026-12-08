@@ -369,6 +369,23 @@ const routes = [
         return jobView(meta);
     }],
 
+    // Pause one variant: drop it from the queue, or kill it if it's rendering.
+    // The frame in progress is lost (only its .part); finished frames stay and
+    // a later render resumes after them. The rest of the queue carries on.
+    ["POST", /^\/api\/jobs\/([^/]+)\/variants\/([a-z0-9_]+)\/pause$/, async (req, [id, variant]) => {
+        await requireApproved(req);
+        const meta = getJob(id);
+        if (!VARIANTS.includes(variant)) throw httpError(400, "unknown variant");
+        for (let i = queue.length - 1; i >= 0; i--) {
+            if (queue[i].jobId === id && queue[i].variant === variant) queue.splice(i, 1);
+        }
+        if (current && current.jobId === id && current.variant === variant) {
+            current.cancelled = true;
+            current.child.kill("SIGTERM");
+        }
+        return jobView(meta);
+    }],
+
     // { label, title? } → upload + add to the manifest (async; poll the job)
     ["POST", /^\/api\/jobs\/([^/]+)\/publish$/, async (req, [id]) => {
         await requireApproved(req);

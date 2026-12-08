@@ -214,7 +214,15 @@
             // Queue just this variant (e.g. the one left half-done) instead of all.
             const go = el("button", "studio-row-btn", "▶");
             go.type = "button";
-            go.addEventListener("click", () => act(() => api("POST", `/jobs/${id}/render`, { variants: [v] })));
+            // ▶ queues it; on a running/queued variant it turns into ⏸ (pause /
+            // take out of the queue).
+            go.addEventListener("click", () => {
+                const st = job && job.variants[v].state;
+                const pause = st === "running" || st === "queued";
+                act(() => pause
+                    ? api("POST", `/jobs/${id}/variants/${v}/pause`)
+                    : api("POST", `/jobs/${id}/render`, { variants: [v] }));
+            });
             li.append(name, bar, count, go);
             list.append(li);
             rows[v] = { li, fill, count, go };
@@ -288,11 +296,7 @@
             btnStop.textContent = t("studioStop");
             btnRest.textContent = t("studioRenderRest");
             btnDel.textContent = t(confirmDelete ? "studioDeleteConfirm" : "studioDelete");
-            VARIANTS.forEach((v) => {
-                const label = `${t("studioRenderOne")} ${v.slice(2).replace("x", "×")}`;
-                rows[v].go.title = label;
-                rows[v].go.setAttribute("aria-label", label);
-            });
+
             btnPub.textContent = t("studioPublish");
             nameInput.placeholder = t("studioName");
             if (job) update(job);
@@ -318,9 +322,17 @@
                 rows[v].count.textContent = s.state === "queued" ? t("stateQueued") : `${s.done}/${s.total}`;
                 rows[v].li.dataset.state = s.state;
                 // Visibility (not display) keeps the row grid aligned.
+                const go = rows[v].go;
                 const canQueue = (s.state === "none" || s.state === "partial") && !j.publishing && !j.published;
-                rows[v].go.style.visibility = canQueue ? "" : "hidden";
-                rows[v].go.disabled = !canQueue;
+                const canPause = s.state === "running" || s.state === "queued";
+                go.style.visibility = canQueue || canPause ? "" : "hidden";
+                go.disabled = !(canQueue || canPause);
+                go.textContent = canPause ? "⏸" : "▶";
+                go.dataset.action = canPause ? "pause" : "render";
+                const label = `${t(s.state === "running" ? "studioPauseOne"
+                    : s.state === "queued" ? "studioDequeueOne" : "studioRenderOne")} ${v.slice(2).replace("x", "×")}`;
+                go.title = label;
+                go.setAttribute("aria-label", label);
             });
 
             error.hidden = !j.error;

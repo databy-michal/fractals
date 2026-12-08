@@ -1668,6 +1668,8 @@
         studioStop: "Zastavit",
         studioRenderRest: "Dogenerovat zbylé varianty",
         studioRenderOne: "Dogenerovat jen",
+        studioPauseOne: "Pozastavit (rozpracovaný snímek se zahodí):",
+        studioDequeueOne: "Vyřadit z fronty:",
         studioDelete: "Smazat",
         studioDeleteConfirm: "Opravdu smazat?",
         studioName: "Název v menu",
