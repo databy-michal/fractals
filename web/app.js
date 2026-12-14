@@ -184,6 +184,38 @@
     // local-frames probe uses before that.
     let DEFAULT_SET = "seahorse_valley";
 
+    // -------------------------
+    // Shareable links — all parameters optional; without them nothing changes.
+    //   ?view=<set id>   start on that set (kept in the address bar until the
+    //                    user switches sets, so reload/copy still work)
+    //   ?pf=2027         open the PF story (the year must match PF_YEAR)
+    //   ?open=view|none  other windows to open (comma list; future: about)
+    // pf/open are one-shot: stripped right after start-up. If either is
+    // present (and valid), the once-per-tab auto-open of the story is
+    // replaced by exactly what the link says.
+    // -------------------------
+    const PF_YEAR = "2027";
+    const URL_PARAMS = (() => {
+        const p = new URLSearchParams(location.search);
+        return { view: p.get("view"), pf: p.get("pf"), open: p.get("open") };
+    })();
+    // The set id the address bar currently carries (null once stripped).
+    let linkedView = URL_PARAMS.view;
+
+    function stripUrlParams(...names) {
+        try {
+            const u = new URL(location.href);
+            let changed = false;
+            names.forEach((n) => {
+                if (u.searchParams.has(n)) {
+                    u.searchParams.delete(n);
+                    changed = true;
+                }
+            });
+            if (changed) history.replaceState(history.state, "", u.pathname + u.search + u.hash);
+        } catch (_) {}
+    }
+
     const BLANK_SRC =
         "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
 
@@ -255,6 +287,9 @@
     const viewContent = document.getElementById("view-content");
     const viewBody = document.getElementById("view-body");
     const viewTitleText = document.getElementById("view-title-text");
+    const viewShareBtn = document.getElementById("view-share-btn");
+    const viewSharePf = document.getElementById("view-share-pf");
+    const viewSharePfLabel = document.getElementById("view-share-pf-label");
     const btnPf = document.getElementById("btn-pf");
     const accountBar = document.getElementById("account-bar");
 
@@ -882,6 +917,10 @@
 
     function configureSet(setName, { preservePos = false } = {}) {
         state.setName = setName;
+        if (linkedView !== null && setName !== linkedView) {
+            stripUrlParams("view");
+            linkedView = null;
+        }
         if (viewWin.isOpen()) renderViewInfo();
 
         if (!preservePos) showReticle();
@@ -1483,6 +1522,126 @@
         }
     }
 
+    // Start-up windows from ?pf= / ?open= (see "Shareable links"). Returns
+    // the windows to open once the starting set is known (the view window
+    // would otherwise flash the default set's text first).
+    function startupWindows() {
+        const { pf, open } = URL_PARAMS;
+        let explicit = false;
+        let story = false;
+        const later = [];
+
+        if (pf !== null) {
+            if (pf === PF_YEAR) {
+                explicit = true;
+                story = true;
+            } else {
+                console.warn(`[PF2027] ignoring ?pf=${pf} (expected ${PF_YEAR})`);
+            }
+        }
+        if (open !== null) {
+            open.split(",").map((s) => s.trim()).filter(Boolean).forEach((name) => {
+                if (name === "none") explicit = true;
+                else if (name === "view") {
+                    explicit = true;
+                    later.push(viewWin);
+                } else console.warn(`[PF2027] ignoring unknown window in ?open=: ${name}`);
+            });
+        }
+        stripUrlParams("pf", "open");
+
+        if (!explicit) {
+            autoOpenInfoOnce();
+            return [];
+        }
+        // The link decided: don't auto-open the story later in this tab either.
+        try {
+            sessionStorage.setItem("pf2026_info_opened_once", "1");
+        } catch (_) {}
+        if (story) {
+            infoStepIndex = 0;
+            openInfo();
+        }
+        return later;
+    }
+
+    // -------------------------
+    // Share row in the view window: a link to the set on screen, either with
+    // its description (open=view) or with the PF story (pf=2027).
+    // -------------------------
+    const SHARE_PF_KEY = "pf2026_share_pf";
+    let shareFeedbackTimer = null;
+
+    if (viewSharePf) {
+        try {
+            viewSharePf.checked = localStorage.getItem(SHARE_PF_KEY) === "1";
+        } catch (_) {}
+        viewSharePf.addEventListener("change", () => {
+            try {
+                localStorage.setItem(SHARE_PF_KEY, viewSharePf.checked ? "1" : "0");
+            } catch (_) {}
+        });
+    }
+
+    function shareUrl() {
+        const u = new URL(location.pathname, location.origin);
+        u.searchParams.set("view", state.setName);
+        if (viewSharePf && viewSharePf.checked) u.searchParams.set("pf", PF_YEAR);
+        else u.searchParams.set("open", "view");
+        return u.href;
+    }
+
+    function shareFeedback(key) {
+        if (!viewShareBtn) return;
+        viewShareBtn.textContent = t("ui", key);
+        viewShareBtn.classList.add("is-done");
+        clearTimeout(shareFeedbackTimer);
+        shareFeedbackTimer = setTimeout(() => {
+            viewShareBtn.textContent = t("ui", "shareLink");
+            viewShareBtn.classList.remove("is-done");
+        }, 2000);
+    }
+
+    // Fallback for non-secure contexts (dev over a LAN IP has no clipboard API).
+    function copyViaTextarea(text) {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        let ok = false;
+        try {
+            ok = document.execCommand("copy");
+        } catch (_) {}
+        ta.remove();
+        return ok;
+    }
+
+    async function shareView() {
+        const url = shareUrl();
+        const set = SETS[state.setName];
+        // Native share sheet on touch devices; desktop copies to the clipboard.
+        if (navigator.share && window.matchMedia("(pointer: coarse)").matches) {
+            try {
+                await navigator.share({ title: set ? `PF 2027 — ${set.title}` : "PF 2027", url });
+                return;
+            } catch (err) {
+                if (err && err.name === "AbortError") return; // user closed the sheet
+            }
+        }
+        try {
+            if (!navigator.clipboard) throw new Error("no clipboard API");
+            await navigator.clipboard.writeText(url);
+            shareFeedback("shareCopied");
+        } catch (_) {
+            shareFeedback(copyViaTextarea(url) ? "shareCopied" : "shareFailed");
+        }
+    }
+
+    if (viewShareBtn) viewShareBtn.addEventListener("click", shareView);
+
     // -------------------------
     // Inputs
     // -------------------------
@@ -1851,6 +2010,10 @@
         viewTitle: "Pohled",
         viewCenter: "Střed záběru",
         viewPlaceholder: "Popis tohoto pohledu teprve doplním.",
+        shareLink: "Kopírovat odkaz",
+        shareCopied: "Odkaz zkopírován",
+        shareFailed: "Odkaz se nepodařilo zkopírovat",
+        shareWithPf: "S PF příběhem",
         navPrev: "Previous",
         navNext: "Next",
         locPrev: "Předchozí pohled",
@@ -1981,6 +2144,12 @@
         if (btnOut) btnOut.title = t("ui", "zoomOut");
         if (btnInfo) btnInfo.title = t("ui", "infoBtn");
         if (btnPf) btnPf.title = t("ui", "pfBtn");
+        if (viewShareBtn) {
+            clearTimeout(shareFeedbackTimer);
+            viewShareBtn.classList.remove("is-done");
+            viewShareBtn.textContent = t("ui", "shareLink");
+        }
+        if (viewSharePfLabel) viewSharePfLabel.textContent = t("ui", "shareWithPf");
         renderViewInfo();
         if (menu) {
             menu.querySelectorAll(".loc-nav").forEach((b) => {
@@ -2030,7 +2199,7 @@
         infoCounter.textContent = `${infoStepIndex + 1}/${infoSteps.length}`;
     }
 
-    autoOpenInfoOnce();
+    const startupLater = startupWindows();
 
     Promise.all([resolveFrameBase(), loadManifest()]).then(([base]) => {
         FRAME_BASE = base;
@@ -2041,8 +2210,17 @@
         );
 
         if (!SETS[DEFAULT_SET]) DEFAULT_SET = SET_ORDER[0];
-        state.setName = DEFAULT_SET;
+
+        let start = DEFAULT_SET;
+        if (linkedView !== null) {
+            if (SET_ID_RE.test(linkedView) && Object.hasOwn(SETS, linkedView)) start = linkedView;
+            else console.warn(`[PF2027] unknown ?view=${linkedView}, showing the default set`);
+        }
+        state.setName = start;
         renderLocationMenu();
-        configureSet(DEFAULT_SET, { preservePos: false });
+        configureSet(start, { preservePos: false }); // strips an invalid ?view=
+        startupLater.forEach((w) => w.open());
+        // ?pf=2027&open=view: the story is the greeting, keep it on top.
+        if (startupLater.length && infoWin.isActive()) infoWin.open();
     });
 })();

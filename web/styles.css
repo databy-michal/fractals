@@ -999,6 +999,37 @@ button{
     overflow-wrap: anywhere; /* 60-digit centres must wrap, not overflow */
     user-select: all;        /* one click selects the number for copying */
 }
+/* Share row — outside .view-body, which is rebuilt on every switch */
+.view-share{
+    max-width: var(--measure);
+    margin: 18px auto 0;
+    padding-top: 14px;
+    border-top: 1px solid rgba(255,255,255,0.08);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 16px;
+    font-size: 13px;
+}
+.view-share-btn{
+    font: inherit;
+    color: var(--ink-mid);
+    padding: 6px 12px;
+    border-radius: var(--radius-sm);
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.12);
+    cursor: pointer;
+}
+.view-share-btn:hover{ background: rgba(255,255,255,0.10); }
+.view-share-btn.is-done{ color: var(--accent); border-color: var(--accent-faint); }
+.view-share-pf{
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ink-faint);
+    cursor: pointer;
+}
+.view-share-pf input{ accent-color: var(--accent); margin: 0; }
 
 /* Generator window + studio UI (web/studio.js) */
 #gen-card{

@@ -38,14 +38,15 @@ window.PF_I18N = {
                 <ul>
                     <li><kbd>←</kbd> / <kbd>→</kbd> – Switch between the individual views of the Mandelbrot set fractal – with the arrow keys or a sideways swipe.</li>
                     <li><kbd>+</kbd> / <kbd>−</kbd> – Zoom the view in and keep zooming continuously. With the up and down keys, the wheel or a gesture.</li>
-                    <li><kbd>i</kbd> – Show or hide the help panel.</li>
+                    <li><kbd>i</kbd> – Show or hide information about the view on screen.</li>
+                    <li><kbd>P</kbd> – Show or hide this panel with the PF and help.</li>
                     <li>You can move the controls – press and hold, then drag them anywhere.</li>
                     <li><kbd>Esc</kbd> – Hide this panel.</li>
                 </ul>
                 <p class="muted desktop-only">
                     The panel behaves like a window: drag it by the title bar, resize it with the grip
-                    in the bottom-right corner, minimize it with the <kbd>–</kbd> button and maximize it by
-                    double-clicking the title bar.
+                    in the bottom-right corner, minimize it with the <kbd>–</kbd> button and maximize it with the
+                    <kbd>□</kbd> button.
                 </p>
             `,
 
@@ -156,6 +157,10 @@ window.PF_I18N = {
             viewTitle: "View",
             viewCenter: "Centre of the zoom",
             viewPlaceholder: "A description of this view is coming soon.",
+            shareLink: "Copy link",          // cs: "Kopírovat odkaz"
+            shareCopied: "Link copied",      // cs: "Odkaz zkopírován"
+            shareFailed: "Couldn't copy the link", // cs: "Odkaz se nepodařilo zkopírovat"
+            shareWithPf: "With the PF story",// cs: "S PF příběhem"
             navPrev: "Previous",            // cs: "Previous"
             locPrev: "Previous view",
             locNext: "Next view",
