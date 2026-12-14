@@ -157,10 +157,6 @@ window.PF_I18N = {
             viewTitle: "View",
             viewCenter: "Centre of the zoom",
             viewPlaceholder: "A description of this view is coming soon.",
-            shareLink: "Copy link",          // cs: "Kopírovat odkaz"
-            shareCopied: "Link copied",      // cs: "Odkaz zkopírován"
-            shareFailed: "Couldn't copy the link", // cs: "Odkaz se nepodařilo zkopírovat"
-            shareWithPf: "With the PF story",// cs: "S PF příběhem"
             navPrev: "Previous",            // cs: "Previous"
             locPrev: "Previous view",
             locNext: "Next view",
