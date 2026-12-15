@@ -868,6 +868,50 @@ button{
     .info-step.active{ animation: none; }
 }
 
+/* Signpost on the last story card ("Kam dál") */
+.next-list{ display: grid; gap: 10px; margin: 14px 0; }
+.next-card{
+    display: block;
+    width: 100%;
+    padding: 13px 16px;
+    text-align: left;
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-ctl);
+    background: rgba(255,255,255,0.04);
+    transition: background 140ms ease, border-color 140ms ease;
+}
+button.next-card:hover{ background: rgba(255,255,255,0.08); border-color: var(--accent-faint); }
+.next-card.is-soon{ border-style: dashed; background: none; opacity: 0.62; }
+.next-title{
+    display: block;
+    font-family: var(--font-serif);
+    font-weight: 700;
+    font-size: 17px;
+    line-height: 1.3;
+    color: var(--ink);
+}
+.next-text{
+    display: block;
+    margin-top: 4px;
+    font-size: 15px;
+    line-height: 1.55;
+    color: var(--ink-mid);
+}
+.next-text u{ text-decoration-color: var(--accent-soft); text-underline-offset: 3px; }
+.next-close{
+    width: 100%;
+    padding: 12px 16px;
+    border: 1px solid var(--accent-faint);
+    border-radius: var(--radius-ctl);
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 500;
+    transition: background 140ms ease;
+}
+.next-close:hover{ background: rgba(242,140,31,0.14); }
+button.next-card:focus-visible,
+.next-close:focus-visible{ outline: 2px solid rgba(255,255,255,0.28); outline-offset: 3px; }
+
 /* =========================
    12. Info window — footer navigation
    ========================= */
@@ -1230,18 +1274,70 @@ button{
     color: rgba(255,255,255,0.92);
 }
 
-/* Link row at the foot of the bio. Selectors carry an extra element/class
-   over `.win-content ul` / `.win-content li` (§11) so the list reset wins. */
+/* What I do — a linked name with a paragraph or two under it. Selectors
+   carry an extra element/class over `.win-content ul/li/a` (§11). */
+.win-content ul.about-list{
+    list-style: none;
+    margin: 22px auto 0;
+    padding: 0;
+}
+.win-content .about-list li{
+    margin: 0;
+    padding: 14px 0 6px;
+    border-top: 1px solid var(--hairline);
+}
+.win-content .about-list a.about-item{
+    display: inline-block;
+    margin-bottom: 4px;
+    font-family: var(--font-serif);
+    font-weight: 700;
+    font-size: 17.5px;
+    line-height: 1.3;
+}
+.win-content .about-list a.about-item::after{
+    content: "↗";
+    display: inline-block;
+    margin-left: 6px;
+    font-family: var(--font-sans);
+    font-weight: 400;
+    font-size: 0.8em;
+    color: var(--accent);
+}
+.win-content .about-list p{
+    margin-bottom: 8px;
+    font-size: 15px;
+    line-height: 1.6;
+}
+
+/* Profile icons (and the reset-layout button) at the foot of the bio */
 .win-content ul.about-links{
     list-style: none;
     display: flex;
     flex-wrap: wrap;
-    gap: 8px 14px;
-    margin: 20px auto 4px;
+    align-items: center;
+    gap: 10px;
+    margin: 12px auto 4px;
     padding: 16px 0 0;
     border-top: 1px solid var(--win-border);
 }
 .win-content .about-links li{ margin: 0; }
+.win-content .about-links .about-reset{ margin-left: auto; font-size: 13px; }
+.win-content .about-links a.icon-link{
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--chip-border);
+    border-radius: var(--radius-ctl);
+    color: var(--ink-mid);
+}
+.win-content .about-links a.icon-link:hover{
+    color: var(--accent);
+    border-color: var(--accent-faint);
+}
+.icon-link svg{ width: 19px; height: 19px; fill: currentColor; }
 
 /* =========================
    14. Responsive — mobile sheet mode

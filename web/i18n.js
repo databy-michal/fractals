@@ -23,11 +23,12 @@ window.PF_I18N = {
             "step-pf": `
                 <h2>Pour féliciter 2027</h2>
 
-                <p>As my New Year’s card for this year I generated a few views into the fractal structure of the so-called Mandelbrot set.</p>
+                <p>This year again, for my New Year’s greeting, I dived deep into the fractal structure of the Mandelbrot set.</p>
 
-                <p>I wish you all the best, and not only in 2027. Be the best version of yourself and replace (at least for today) the noisy explosions of “fun” fireworks with the quiet calm of the endless variations of fractal geometry.</p>
+                <p>Instead of fireworks, I have been making fractals since 2018. Luckily, even with the headlong progress of technology in recent years, the nature of this exercise gives me no reason to think I could ever be done with it and have the subject exhausted. So hopefully it will last me a few more years.</p>
 
-                <p class="muted">Be the best version of yourself.</p>
+                <p>I wish the same to everyone reading this. All the best in the new year, and may your subjects stay unexhausted in 2027 too.</p>
+
                 <p class="muted tip">
                     Tip: page through with the arrows below (<kbd>←</kbd>/<kbd>→</kbd>) or with the keys.
                 </p>
@@ -53,9 +54,10 @@ window.PF_I18N = {
             "step-fractals": `
                 <h3>About fractals</h3>
                 <p>
-                    A fractal is a geometric shape that, despite its simple definition, shows an infinitely complex structure.
+                    The word fractal denotes a geometric shape that, despite its simple definition, shows an infinitely complex structure.
                     It is marked by self-similarity across scales and by a rich, intricate and seemingly natural build, written down in one brief mathematical formula.
                 </p>
+                <p>One of the most famous fractals is the boundary of the so-called Mandelbrot set of complex numbers, whose rendering is what this website is about.</p>
             `,
 
             "step-mandelbrot": `
@@ -74,46 +76,55 @@ window.PF_I18N = {
                 <p>The set of these numbers is named after the mathematician Benoit Mandelbrot, who — by cleverly putting computers to work — managed to bring this, along with the other interesting implications that follow from it, into the public eye and into useful practice.</p>
             `,
 
-            "step-about": `
-                <h3>About me</h3>
-                <p>
-                    My name is <button type="button" class="link-inline" data-open-about
-                        aria-haspopup="dialog">Michal Filípek</button>. I am chaotically good and my hands are dirty with data.
-                    The last 5 years at <a
-                        href="https://www.databy.io/?utm_source=social&utm_medium=social&utm_campaign=pf2027michal"
-                        target="_blank" rel="noopener">databy.io</a>.
-                </p>
+            "step-next": `
+                <h3>Where next</h3>
+                <div class="next-list">
+                    <button type="button" class="next-card" data-open-about aria-haspopup="dialog">
+                        <span class="next-title">About me</span>
+                        <span class="next-text">My name is Michal Filípek. I am chaotically good and my hands are dirty with data. More about me <u>here</u>.</span>
+                    </button>
+                    <!-- Not written yet: make it a <button> like its neighbours once the section exists. -->
+                    <div class="next-card is-soon">
+                        <span class="next-title">About the Mandelbrot set in general and about this site</span>
+                        <span class="next-text">In the works.</span>
+                    </div>
+                    <button type="button" class="next-card" data-open-view aria-haspopup="dialog">
+                        <span class="next-title">About the current view</span>
+                        <span class="next-text">For details of the current view, press <kbd>i</kbd>.</span>
+                    </button>
+                </div>
+                <button type="button" class="next-close" data-close-info>Close the window and explore the fractal</button>
             `,
 
             // About window (portrait + bio). Keep the <img> markup — the
             // portrait travels inside this section's innerHTML.
-            // The body paragraphs are still lorem ipsum in both languages;
-            // translate them once the real bio replaces the placeholder.
             "about-window": `
                 <img class="about-portrait" src="databy_michal.jpg" alt="Michal Filípek"
                      width="1765" height="1765" loading="lazy" decoding="async">
-                <h3>Michal Filípek</h3>
+                <h3>Me, Michal Filípek</h3>
 
-                <blockquote class="motto">Rather than dissolve entropically, I iterate
-                   in infinite bifurcations, chaotically.</blockquote>
+                <blockquote class="motto">Rather than dissolve entropically, I try to iterate in infinite bifurcations, chaotically.</blockquote>
 
-                <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod
-                   tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim
-                   veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea
-                   commodo consequat.</p>
-
-                <p>Duis aute irure dolor in reprehenderit in voluptate velit esse cillum
-                   dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non
-                   proident, sunt in culpa qui officia deserunt mollit anim id est laborum.</p>
-
-                <p class="muted">Sed ut perspiciatis unde omnis iste natus error sit
-                   voluptatem accusantium doloremque laudantium, totam rem aperiam.</p>
+                <ul class="about-list">
+                    <li>
+                        <a class="about-item" href="https://www.databy.io/?utm_source=social&utm_medium=social&utm_campaign=pf2027michal" target="_blank" rel="noopener">databy.io</a>
+                        <p>At databy.io I work as a Technical Product Owner and developer. I connect marketing, data and software.</p>
+                        <p>I turn scattered data and manual work into reliable systems that save time and provide better input for decisions. I use AI where it truly helps. I build on Google Cloud Platform, on secure foundations that are sustainable in the long run.</p>
+                    </li>
+                    <li>
+                        <a class="about-item" href="https://pythagorica.web.app/" target="_blank" rel="noopener">The Battle of Pythagorica</a>
+                        <p>In the evenings I prompted together a mini-game to help with third-grade schoolwork, above all the times tables and, in the background, Czech spelling too.</p>
+                    </li>
+                    <li>
+                        <a class="about-item" href="https://peknalednice.cz/" target="_blank" rel="noopener">peknalednice.cz</a>
+                        <p>I want a nice life in a nice and healthy village, the one with the château and the park: Lednice in Moravia.</p>
+                    </li>
+                </ul>
 
                 <ul class="about-links">
-                    <li><a href="https://www.linkedin.com/in/michal-filipek/" target="_blank" rel="noopener">LinkedIn</a></li>
-                    <li><a href="https://github.com/databy-michal" target="_blank" rel="noopener">GitHub</a></li>
-                    <li><a href="https://www.databy.io/?utm_source=social&utm_medium=social&utm_campaign=pf2027michal" target="_blank" rel="noopener">databy.io</a></li>
-                    <li hidden><button type="button" class="link-inline" data-reset-layout>Reset layout</button></li>
+                    <li><a class="icon-link" href="https://www.linkedin.com/in/michal-filipek/" target="_blank" rel="noopener" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 1 1 0-4.124 2.062 2.062 0 0 1 0 4.124zM7.119 20.452H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg></a></li>
+                    <li><a class="icon-link" href="https://github.com/databy-michal" target="_blank" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a></li>
+                    <li class="about-reset" hidden><button type="button" class="link-inline" data-reset-layout>Reset layout</button></li>
                 </ul>
             `,
             "gen-window": `

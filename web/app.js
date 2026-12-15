@@ -1050,12 +1050,15 @@
     if (btnPf) btnPf.addEventListener("click", toggleInfo);
     if (btnAbout) btnAbout.addEventListener("click", () => aboutWin.toggle());
 
-    // The name in the info story opens the About window — or just raises it if
-    // it is already open, since open() bumps the panel's z-index. Delegated on
+    // The signpost on the last story card: opens the About / view window — or
+    // just raises it if it is already open, since open() bumps the panel's
+    // z-index — or closes the story. Delegated on
     // the container because applyLanguage() replaces the step markup wholesale.
     if (infoContent) {
         infoContent.addEventListener("click", (e) => {
             if (e.target.closest("[data-open-about]")) aboutWin.open();
+            else if (e.target.closest("[data-open-view]")) viewWin.open();
+            else if (e.target.closest("[data-close-info]")) closeInfo();
         });
     }
 
