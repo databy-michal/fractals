@@ -106,27 +106,9 @@
     }
     Object.keys(SETS).forEach((id) => (SETS[id].center = centerOf(id, null)));
 
-    // Notes for the view window, one string per paragraph (Czech; English in
-    // i18n.js `views`). Keyed by set id; a set without an entry shows
-    // t("ui", "viewPlaceholder").
-    const VIEW_TEXT = {
-        seahorse_valley: [
-            "Údolí mořských koníků je zářez mezi hlavní kardioidou a velkým kruhem periody 2, kolem bodu −0,75 na reálné ose. Okraje množiny se tu stáčejí do dvojitých spirál s ocásky, které připomínají mořské koníky — odtud název.",
-            "Ponor míří k jednomu z nejoblíbenějších cílů hlubokých zoomů. Spirály se opakují ve stále menších měřítcích, ale nikdy ne doslova: Mandelbrotova množina je soběpodobná jen přibližně, každá kopie je trochu jiná.",
-        ],
-        tante_renate: [
-            "Místo pochází ze sbírky Paula Bourka „The Mandelbrot at a Glance“ (2002). Bourke u obrázku uvádí jen souřadnice a krátké poděkování: lokaci mu poslala „teta Renate“.",
-            "Bod leží v dolní polovině údolí mořských koníků — množina je souměrná podle reálné osy, takže je to zrcadlový protějšek oblasti, kam míří první pohled. Bourke ho ukazuje v záběru širokém asi 1,5·10⁻¹²; náš ponor končí zhruba o řád hlouběji.",
-        ],
-        elephant: [
-            "Sloní údolí leží na pravé straně hlavní kardioidy, poblíž jejího hrotu v bodě ¼. Výběžky podél údolí se kroutí do chobotů — řady sloních hlav, které se směrem k hrotu zmenšují.",
-            "Střed ponoru jsme dopočítali: je to Misiurewiczův bod M(7,5), kde se orbita nuly po sedmi krocích usadí na odpudivém cyklu délky 5. Množina je kolem něj asymptoticky soběpodobná, takže zoom nikdy neskončí v černé ploše — zhruba každé čtyři oktávy se motiv vrací, pokaždé pootočený.",
-        ],
-        feigenbaum: [
-            "Feigenbaumův bod (−1,4011551890…) leží na reálné ose tam, kde končí kaskáda zdvojování period: kruhy period 1, 2, 4, 8, 16… se postupně zmenšují zhruba 4,669krát. To je Feigenbaumova konstanta δ, stejná pro celou třídu dynamických systémů, od kapajícího kohoutku po populační modely.",
-            "Přímo do bodu samotného ponořit nejde, počet iterací tam s každým přiblížením roste tak rychle, že by hluboké snímky zčernaly. Míříme proto na jeho souseda o tři desetitisíciny vlevo, Misiurewiczův bod M(33,16): orbita nuly se po 33 krocích usadí na odpudivém cyklu délky 16. V tomto bodě se 32 chaotických pásů slévá v 16 a tyto body se k Feigenbaumovu blíží se stejným poměrem δ. Kolem něj je množina asymptoticky soběpodobná, takže ponor neskončí v černé ploše.",
-        ],
-    };
+    // Notes for the view window (Czech): web/views.js, written by the text
+    // editor. English in i18n.js `views`.
+    const VIEW_TEXT = window.PF_VIEWS || {};
 
     const SET_ORDER = ["seahorse_valley", "tante_renate", "deep"];
 
@@ -562,6 +544,7 @@
     }
 
     function goToSetIndex(i) {
+        if (!leaveEditor("view")) return;
         const n = SET_ORDER.length;
         const idx = mod(i, n);
         const nextSet = SET_ORDER[idx];
@@ -1000,6 +983,13 @@
     // -------------------------
     // Info panel: step-by-step (matches YOUR HTML)
     // -------------------------
+    // Unsaved edits (web/editor.js) must not be lost: whatever would replace or
+    // hide the text being edited asks first. Ends a clean edit, refuses a dirty
+    // one. Without a name: any window.
+    function leaveEditor(name) {
+        return !window.PF_EDITOR || window.PF_EDITOR.tryLeave(name);
+    }
+
     const infoSteps = infoContent ? Array.from(infoContent.querySelectorAll(".info-step")) : [];
 
     let infoStepIndex = (() => {
@@ -1009,6 +999,7 @@
 
     function showInfoStep(i) {
         const n = infoSteps.length || 1;
+        if (i !== infoStepIndex && !leaveEditor("info")) return;
         infoStepIndex = Math.max(0, Math.min(n - 1, i));
 
         infoSteps.forEach((el, idx) => el.classList.toggle("active", idx === infoStepIndex));
@@ -1117,7 +1108,7 @@
         if (window.PF_WIDGETS) window.PF_WIDGETS.relayout();
     }
 
-    function createWindowController({ panel, backdrop, card, header, btnMin, btnMax, btnClose, resizeGrip, onOpen }) {
+    function createWindowController({ name, panel, backdrop, card, header, btnMin, btnMax, btnClose, resizeGrip, onOpen }) {
         let dragState = null;
         let resizeState = null;
 
@@ -1161,6 +1152,7 @@
 
         function close() {
             if (!panel) return;
+            if (isOpen() && !leaveEditor(name)) return;
             // Reopening should show the full window, not the dock strip.
             if (isMinimized()) restore();
             panel.classList.remove("open");
@@ -1358,6 +1350,7 @@
     }
 
     const infoWin = createWindowController({
+        name: "info",
         panel: infoPanel,
         backdrop: infoBackdrop,
         card: infoCard,
@@ -1370,6 +1363,7 @@
     });
 
     const aboutWin = createWindowController({
+        name: "about",
         panel: aboutPanel,
         backdrop: aboutBackdrop,
         card: aboutCard,
@@ -1381,6 +1375,7 @@
     });
 
     const genWin = createWindowController({
+        name: "gen",
         panel: genPanel,
         backdrop: genBackdrop,
         card: genCard,
@@ -1392,6 +1387,7 @@
     });
 
     const viewWin = createWindowController({
+        name: "view",
         panel: viewPanel,
         backdrop: viewBackdrop,
         card: viewCard,
@@ -1407,9 +1403,10 @@
 
     // -------------------------
     // View window: name, centre and a paragraph or two about the set on
-    // screen. Texts: VIEW_TEXT below (cs) / PF_I18N.en.views (en), keyed by
-    // set id — a set without one shows a placeholder. Rebuilt on set and
-    // language switches (textContent only: titles come from the manifest).
+    // screen. Texts: VIEW_TEXT (cs) / PF_I18N.en.views (en), keyed by set id —
+    // a set without one shows a placeholder. Rebuilt on set and language
+    // switches. The notes are inline HTML from our own files; the title comes
+    // from the manifest, so it stays textContent.
     // -------------------------
     function viewParagraphs(id) {
         const en = lang === "en" && window.PF_I18N && window.PF_I18N.en && window.PF_I18N.en.views;
@@ -1419,6 +1416,7 @@
 
     function renderViewInfo() {
         if (!viewBody) return;
+        if (window.PF_EDITOR && window.PF_EDITOR.editing("view")) return;
         const id = state.setName;
         const set = id && SETS[id];
         if (!set) return;
@@ -1446,8 +1444,8 @@
         const placeholder = !VIEW_TEXT[id] && !(lang === "en" && window.PF_I18N?.en?.views?.[id]);
         viewParagraphs(id).forEach((text) => {
             const p = document.createElement("p");
-            p.textContent = text;
-            if (placeholder) p.className = "muted";
+            p.innerHTML = text;
+            p.className = placeholder ? "view-text muted" : "view-text";
             nodes.push(p);
         });
         viewBody.replaceChildren(...nodes);
@@ -1999,6 +1997,24 @@
         statePublished: "zařazeno",
         portraitAlt: "Michal Filípek",
         loaderLoading: "Načítám snímky…",
+        // Text editor (editor.js) — Czech only: it edits the Czech source.
+        editText: "Upravit text",
+        editBold: "Tučně (Ctrl+B)",
+        editItalic: "Kurzíva (Ctrl+I)",
+        editLink: "Odkaz (Ctrl+K)",
+        editLinkUrl: "Adresa odkazu (prázdná = zrušit odkaz)",
+        editLinkOk: "Použít",
+        editSave: "Uložit",
+        editCancel: "Zrušit",
+        editDiscard: "Opravdu zahodit?",
+        editDirty: "Máš neuložené změny. Nejdřív je ulož, nebo zruš.",
+        editSaving: "Ukládám…",
+        editSaved: "Uloženo do zdrojových souborů.",
+        editConflict: "Text se mezitím změnil v souboru. Zkopíruj si úpravy, zruš editaci a otevři ji znovu.",
+        editOffline: "Studio server neběží. Text zůstává otevřený, spusť scripts/dev.sh a ulož znovu.",
+        editFailed: "Nepodařilo se:",
+        editSelect: "Nejdřív označ text, ze kterého má být odkaz.",
+        editBadUrl: "Adresa musí začínat https://, http:// nebo mailto:",
     };
 
     let lang = (() => {
@@ -2110,7 +2126,7 @@
     langItems.forEach((item) => {
         item.addEventListener("click", () => {
             const next = item.getAttribute("data-lang");
-            if (next && next !== lang) applyLanguage(next);
+            if (next && next !== lang && leaveEditor()) applyLanguage(next);
         });
     });
 
@@ -2118,11 +2134,24 @@
     // INIT
     // -------------------------
     setMenuActive(DEFAULT_SET);
-    // For web/studio.js (the generator UI): strings + window handle.
+    // For web/studio.js (the generator UI) and web/editor.js (texts).
     window.PF_APP = {
         t: (group, key) => t(group, key),
         lang: () => lang,
         genWindow: genWin,
+        windows: { info: infoWin, about: aboutWin, view: viewWin },
+        // For web/editor.js: what each window shows, and the saved text back.
+        stepKey: () => infoSteps[infoStepIndex] && infoSteps[infoStepIndex].getAttribute("data-i18n"),
+        setId: () => state.setName,
+        setSectionText(key, html) {
+            csStepHtml.set(key, html);
+            applyLanguage(lang);
+        },
+        setViewText(id, paragraphs) {
+            if (paragraphs.length) VIEW_TEXT[id] = paragraphs;
+            else delete VIEW_TEXT[id];
+            renderViewInfo();
+        },
     };
 
     applyLanguage(lang);

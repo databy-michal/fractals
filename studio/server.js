@@ -15,6 +15,9 @@
    are never overwritten; the manifest entry gets a `patch` that tells the
    viewer to take frames from..to from r<N>/ instead.
 
+   And the texts of the story, About and view windows (web/editor.js): read
+   and saved straight to web/index.html and web/views.js — see texts.js.
+
    Security: binds 127.0.0.1 only; CORS limited to the local dev origins;
    every /api call except /api/health needs a Firebase ID token carrying the
    custom claim `advanced: true` (verified here with the Admin SDK — the
@@ -36,6 +39,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
+import { createTexts } from "./texts.js";
 
 // -------------------------
 // Config
@@ -58,6 +62,7 @@ const GEN_DIR = path.join(REPO, "generator");
 const GEN_BIN = path.join(GEN_DIR, "target", "release", "mandelbrot_generator");
 const SETS_DIR = path.join(REPO, "output", "sets");
 const JOBS_DIR = path.join(SETS_DIR, "_studio");
+const texts = createTexts(path.join(REPO, "web"));
 
 // Must match generator/src/config.rs (VARIANTS) and the viewer (app.js).
 const VARIANTS = ["l_1280x720", "l_1920x1080", "l_2560x1440", "p_720x1280", "p_1080x1920"];
@@ -622,6 +627,18 @@ const routes = [
             serially(() => publishRegen(s.id));
         }
         return { ok: true };
+    }],
+
+    // Texts (studio/texts.js): key = step-* | about-window | view:<set id>
+    ["GET", /^\/api\/texts\/([a-z0-9_:-]+)$/, async (req, [key]) => {
+        await requireApproved(req);
+        return texts.read(key);
+    }],
+
+    // { rev, html } or { rev, paragraphs } → write to the source file
+    ["POST", /^\/api\/texts\/([a-z0-9_:-]+)$/, async (req, [key]) => {
+        await requireApproved(req);
+        return texts.save(key, await readJson(req));
     }],
 
     // Delete a local, unpublished job and its frames.

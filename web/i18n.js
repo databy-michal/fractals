@@ -134,7 +134,7 @@ window.PF_I18N = {
             `,
         },
 
-        // View window notes, keyed by set id (cs: VIEW_TEXT in app.js).
+        // View window notes, keyed by set id (cs: views.js).
         views: {
             seahorse_valley: [
                 "Seahorse Valley is the notch between the main cardioid and the large period-2 disc, around −0.75 on the real axis. The boundary curls into double spirals with tails that look like seahorses — hence the name.",
