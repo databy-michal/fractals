@@ -90,10 +90,12 @@
 
     // Centres of the sets that predate the manifest (it has none for them):
     // the generator's CX_STR/CY_STR they were rendered with (git history of
-    // generator/src/config.rs). "deep" isn't known — its view shows none.
+    // generator/src/config.rs). "deep" was never committed: its centre is
+    // measured back from the rendered frames, so the last digit is approximate.
     const BUILTIN_CENTERS = {
         seahorse_valley: { cx: "-0.743643887037151", cy: "0.13182590420533" },
         tante_renate: { cx: "-0.7746806106269039", cy: "-0.1374168856037867" },
+        deep: { cx: "-1.999999117587405", cy: "0" },
     };
     const DECIMAL_RE = /^-?\d+(\.\d+)?$/;
     function centerOf(id, entry) {

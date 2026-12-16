@@ -57,7 +57,7 @@ window.PF_I18N = {
                     The word fractal denotes a geometric shape that, despite its simple definition, shows an infinitely complex structure.
                     It is marked by self-similarity across scales and by a rich, intricate and seemingly natural build, written down in one brief mathematical formula.
                 </p>
-                <p>One of the most famous fractals is the boundary of the so-called Mandelbrot set of complex numbers, whose rendering is what this website is about.</p>
+                <p>One of the most famous fractals is the boundary of the so-called Mandelbrot set. It is a set of complex numbers, that is, of points in a plane, and its rendering is what this website is about.</p>
             `,
 
             "step-mandelbrot": `
