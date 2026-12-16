@@ -22,6 +22,6 @@ window.PF_VIEWS = {
         "Přímo do bodu samotného ponořit nejde, počet iterací tam s každým přiblížením roste tak rychle, že by hluboké snímky zčernaly. Míříme proto na jeho souseda o tři desetitisíciny vlevo, Misiurewiczův bod M(33,16): orbita nuly se po 33 krocích usadí na odpudivém cyklu délky 16. V tomto bodě se 32 chaotických pásů slévá v 16 a tyto body se k Feigenbaumovu blíží se stejným poměrem δ. Kolem něj je množina asymptoticky soběpodobná, takže ponor neskončí v černé ploše."
     ],
     "deep": [
-        "Hluboký pohled k levému okraji množiny, malinký kousek od jejího konce. Velmi dlouho to vypadá, že tam nic moc není, prázdná chodba, stíny sloupoví, až najednou, skoro ke konci našeho pohledu, je tam najednou znovu všechno."
+        "Hluboký pohled k levému okraji množiny, malinký kousek od jejího konce. Velmi dlouho to vypadá, že tam nic moc není, prázdná chodba, stíny sloupoví, až najednou, skoro ke konci našeho pohledu, paprsky světla do všech světových  stran a je tam najednou znovu úplně všechno."
     ]
 };
