@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-PF 2027 — an interactive web-based Mandelbrot zoom viewer (Michal's PF — *pour féliciter* — for 2027; the domain and storage keys still say `pf2026`, on purpose). Two independent components:
+PF 2027 — an interactive web-based Mandelbrot zoom viewer (Michal's PF — *pour féliciter* — for 2027; live at `pf2027.michal.filipek.online`; the storage keys still say `pf2026`, on purpose). Two independent components:
 
 1. **Rust generator** (`generator/`) — renders a pre-computed zoom sequence to WebP frames on disk.
 2. **Vanilla JS viewer** (`web/`) — cross-fades between those frames to fake a continuous zoom.
@@ -167,7 +167,7 @@ Czech-language content (`lang="cs"`). KaTeX 0.16.27 and IBM Plex load from CDNs 
 - **Dockerfile** — `nginx:stable-alpine`, copies `web/` to the nginx root. No build stage.
 - **nginx.conf** — `index.html` and the manifest/favicon are cache-busting-friendly (`no-store` / 1h); everything else is `max-age=31536000, immutable`.
   - That pairing is a trap: a returning visitor gets **fresh markup with year-old scripts**, which silently half-breaks any change spanning HTML + JS/CSS (e.g. new markup whose event handler lives in a stale `app.js`). Symptom: a control renders but is unstyled and inert.
-  - Fixed by query-string versioning in index.html — `styles.css?v=N`, `i18n.js?v=N`, `widgets.js?v=N`, `app.js?v=N`, `studio.js?v=N`, `auth.js?v=N`. **Bump all six (`ASSET_VER`, currently `17`) whenever markup depends on a JS/CSS change.** The `location ~* \.(js|css|…)$` regex matches `$uri`, which excludes the query string, so versioned URLs still get the immutable header — each one is genuinely immutable.
+  - Fixed by query-string versioning in index.html — `styles.css?v=N`, `i18n.js?v=N`, `widgets.js?v=N`, `app.js?v=N`, `studio.js?v=N`, `auth.js?v=N`. **Bump all six (`ASSET_VER`, currently `18`) whenever markup depends on a JS/CSS change.** The `location ~* \.(js|css|…)$` regex matches `$uri`, which excludes the query string, so versioned URLs still get the immutable header — each one is genuinely immutable.
   - Locally the same trap appears when `http-server` runs **without `-c-1`** (it then sends `max-age=3600`); a `?v=` bump fixes the assets but `index.html` itself still needs one hard reload.
 - **cloudbuild.yaml** — creates the Artifact Registry repo if missing, builds, pushes `:$SHORT_SHA`, deploys to Cloud Run service `deep-dive-mandelbrot` in `europe-west1`, unauthenticated, port 8080.
 

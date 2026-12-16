@@ -24,7 +24,7 @@
     const LOCAL_BASE = "frames";
 
     // The live site — short-circuits the probe below so prod costs nothing.
-    const PROD_HOST = "pf2026.databy.michal.filipek.online";
+    const PROD_HOST = "pf2027.michal.filipek.online";
 
     // Resolved at init. Rather than guess "am I in dev?" from the hostname
     // (breaks on LAN IPs, custom hostnames, tunnels), just ask whether local
