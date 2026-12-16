@@ -1,7 +1,6 @@
 // src/render.rs
 
 use dashu::float::DBig;
-use dashu::integer::IBig;
 use image::{DynamicImage, ImageFormat, RgbImage};
 use indicatif::{ProgressBar, ProgressStyle};
 use rayon::prelude::*;
@@ -309,7 +308,149 @@ fn mandelbrot_iter_f64(cx: f64, cy: f64, max_iter: usize) -> f64 {
 }
 
 // =====================
-// DEEP PATH (DBig)
+// DEEP PATH (double-double)
+// =====================
+// An unevaluated sum hi + lo of two f64: ~32 significant digits, plenty for
+// MAIN_MAX_ZOOM (pixels of ~4e-17) and orders of magnitude faster than DBig,
+// which stays as the reference (`--engine dbig`).
+#[derive(Clone, Copy)]
+struct Dd {
+    hi: f64,
+    lo: f64,
+}
+
+#[inline(always)]
+fn quick_two_sum(a: f64, b: f64) -> Dd {
+    let hi = a + b;
+    Dd { hi, lo: b - (hi - a) }
+}
+
+#[inline(always)]
+fn two_sum(a: f64, b: f64) -> Dd {
+    let hi = a + b;
+    let bb = hi - a;
+    Dd { hi, lo: (a - (hi - bb)) + (b - bb) }
+}
+
+impl Dd {
+    const ZERO: Dd = Dd { hi: 0.0, lo: 0.0 };
+
+    #[inline(always)]
+    fn add(self, o: Dd) -> Dd {
+        let s = two_sum(self.hi, o.hi);
+        let t = two_sum(self.lo, o.lo);
+        let r = quick_two_sum(s.hi, s.lo + t.hi);
+        quick_two_sum(r.hi, r.lo + t.lo)
+    }
+
+    #[inline(always)]
+    fn neg(self) -> Dd {
+        Dd { hi: -self.hi, lo: -self.lo }
+    }
+
+    #[inline(always)]
+    fn mul(self, o: Dd) -> Dd {
+        let p = self.hi * o.hi;
+        let e = self.hi.mul_add(o.hi, -p) + (self.hi * o.lo + self.lo * o.hi);
+        quick_two_sum(p, e)
+    }
+
+    #[inline(always)]
+    fn double(self) -> Dd {
+        Dd { hi: 2.0 * self.hi, lo: 2.0 * self.lo }
+    }
+
+    fn div_f64(self, d: f64) -> Dd {
+        let q = self.hi / d;
+        let r = (-q).mul_add(d, self.hi) + self.lo;
+        quick_two_sum(q, r / d)
+    }
+
+    /// Plain decimal ("-0.7746…", validated by main.rs).
+    fn parse(s: &str) -> Dd {
+        let (neg, body) = match s.strip_prefix('-') {
+            Some(b) => (true, b),
+            None => (false, s),
+        };
+        let (int, frac) = body.split_once('.').unwrap_or((body, ""));
+        let digit = |c: char| c.to_digit(10).expect("decimal digit") as f64;
+        let mut f = Dd::ZERO;
+        for c in frac.chars().rev() {
+            f = f.add(Dd { hi: digit(c), lo: 0.0 }).div_f64(10.0);
+        }
+        let i = int.chars().fold(0.0, |a, c| a * 10.0 + digit(c));
+        let v = f.add(Dd { hi: i, lo: 0.0 });
+        if neg { v.neg() } else { v }
+    }
+}
+
+#[inline(always)]
+fn mandelbrot_iter_dd(cx: Dd, cy: Dd, max_iter: usize) -> f64 {
+    let (mut zx, mut zy) = (Dd::ZERO, Dd::ZERO);
+    let (mut zx2, mut zy2) = (Dd::ZERO, Dd::ZERO);
+
+    for i in 0..max_iter {
+        let mag2 = zx2.add(zy2);
+        if mag2.hi > 4.0 || (mag2.hi == 4.0 && mag2.lo > 0.0) {
+            let log_zn = mag2.hi.ln() / 2.0;
+            let nu = (log_zn / std::f64::consts::LN_2).ln() / std::f64::consts::LN_2;
+            return i as f64 + 1.0 - nu;
+        }
+        zy = zx.mul(zy).double().add(cy);
+        zx = zx2.add(zy2.neg()).add(cx);
+        zx2 = zx.mul(zx);
+        zy2 = zy.mul(zy);
+    }
+    max_iter as f64
+}
+
+// Same code with hardware FMA: without it `mul_add` is a library call.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "fma")]
+unsafe fn mandelbrot_iter_dd_fma(cx: Dd, cy: Dd, max_iter: usize) -> f64 {
+    mandelbrot_iter_dd(cx, cy, max_iter)
+}
+
+pub fn render_dd(width: u32, height: u32, z: u32, max_iter: usize) -> RgbImage {
+    let cx = Dd::parse(cx_str());
+    let cy = Dd::parse(cy_str());
+    // Pixels are square: view_h / height == view_w / width.
+    let step = 4.0 / 2.0_f64.powi(z as i32) / width as f64;
+    let at = |c: Dd, p: usize, size: u32| {
+        c.add(Dd { hi: (p as f64 - size as f64 / 2.0) * step, lo: 0.0 })
+    };
+
+    #[cfg(target_arch = "x86_64")]
+    let fma = std::is_x86_feature_detected!("fma");
+
+    let row_stride = (width as usize) * 3;
+    let mut buf = vec![0u8; row_stride * (height as usize)];
+    let progress = RowProgress::start(height);
+
+    buf.par_chunks_mut(row_stride).enumerate().for_each(|(py, row)| {
+        let y = at(cy, py, height);
+        for (px, out) in row.chunks_exact_mut(3).enumerate() {
+            let x = at(cx, px, width);
+            #[cfg(target_arch = "x86_64")]
+            let it = if fma {
+                // SAFETY: the CPU feature was checked above.
+                unsafe { mandelbrot_iter_dd_fma(x, y, max_iter) }
+            } else {
+                mandelbrot_iter_dd(x, y, max_iter)
+            };
+            #[cfg(not(target_arch = "x86_64"))]
+            let it = mandelbrot_iter_dd(x, y, max_iter);
+            out.copy_from_slice(&get_cyclic_color(it, max_iter, 1.0, false));
+        }
+        progress.row_done();
+    });
+    drop(progress);
+
+    RgbImage::from_raw(width, height, buf).unwrap()
+}
+
+// =====================
+// REFERENCE PATH (DBig) — `--engine dbig`
 // =====================
 pub fn render_dbig(width: u32, height: u32, z: u32, max_iter: usize, prec: usize) -> RgbImage {
     let cx = DBig::from_str(cx_str()).unwrap().with_precision(prec).value();
@@ -318,7 +459,10 @@ pub fn render_dbig(width: u32, height: u32, z: u32, max_iter: usize, prec: usize
     let two = DBig::from(2);
     let four = DBig::from(4);
 
-    let zoom = two.powi(IBig::from(z)).with_precision(prec).value();
+    // Convert the exact integer. `DBig::from(2).powi(z)` must not be used: a
+    // DBig made from "2" carries one significant digit, so 2^39 came out as
+    // 5e11 and the deep frames were up to ~13 % off scale.
+    let zoom = DBig::from(1u64 << z).with_precision(prec).value();
     let view_w = (&four / &zoom).with_precision(prec).value();
 
     let aspect = (DBig::from(height) / DBig::from(width))

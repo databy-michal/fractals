@@ -136,6 +136,14 @@
 
     // Every set plays frames 0..56 (MAIN_MAX_ZOOM + prelude + seam), the
     // generator's frame contract — the manifest carries no frame range.
+    // Re-rendered frames: { dir: "r2", from, to } → those frames are taken from
+    // <set>/<dir>/<variant>/ (the originals are cached as immutable, so a fix
+    // needs new URLs). Written by studio/server.js.
+    function patchOf(p) {
+        const ok = p && /^r\d{1,3}$/.test(p.dir) && Number.isInteger(p.from) && Number.isInteger(p.to);
+        return ok ? { dir: p.dir, from: p.from, to: p.to } : null;
+    }
+
     function applyManifest(data) {
         const list = data && Array.isArray(data.sets) ? data.sets : [];
         const valid = list.filter(
@@ -150,6 +158,7 @@
                 label: e.label.slice(0, 40),
                 title: typeof e.title === "string" ? e.title.slice(0, 80) : e.label,
                 center: centerOf(e.id, e),
+                patch: patchOf(e.patch),
                 first: 0,
                 last: 56,
             };
@@ -399,8 +408,10 @@
         return candidates[candidates.length - 1].key;
     }
 
-    function tileBase(setName, variantKey) {
-        return `${FRAME_BASE}/${setName}/${variantKey}`;
+    function frameUrl(setName, variantKey, i) {
+        const p = SETS[setName] && SETS[setName].patch;
+        const dir = p && i >= p.from && i <= p.to ? `${setName}/${p.dir}` : setName;
+        return `${FRAME_BASE}/${dir}/${variantKey}/${frameName(i)}`;
     }
 
     // Same frame, but served from GCS — used as a dev fallback when a set or
@@ -631,7 +642,7 @@
     }
 
     function urlForFrameIndex(frameIndexNumber) {
-        return `${tileBase(state.setName, state.variantKey)}/${frameName(frameIndexNumber)}`;
+        return frameUrl(state.setName, state.variantKey, frameIndexNumber);
     }
 
     function urlForPlayPos(playPosInt) {
@@ -678,7 +689,7 @@
     function setFrameUrls(setName) {
         const cfg = SETS[setName];
         return range(cfg.first, cfg.last).map(
-            (i) => `${tileBase(setName, state.variantKey)}/${frameName(i)}`
+            (i) => frameUrl(setName, state.variantKey, i)
         );
     }
 
@@ -1973,6 +1984,13 @@
         studioPublishing: "Nahrávám…",
         studioPublished: "Zařazeno jako",
         studioReload: "Obnovit stránku",
+        regenTitle: "Hluboké snímky v menu",
+        regenHint: "Snímky {range} měly kvůli chybě v generátoru špatné měřítko, takže přiblížení poskakovalo. Nové se ukládají vedle původních; na webu je nahradí až po nahrání.",
+        regenAll: "Přegenerovat vše",
+        regenPublish: "Nahrát hotové",
+        regenOne: "Přegenerovat:",
+        regenStopOne: "Zastavit (hotové snímky zůstanou):",
+        regenUnavailable: "Nepodařilo se načíst seznam pohledů:",
         stateRunning: "generuje se",
         stateQueued: "ve frontě",
         stateDone: "hotovo",

@@ -5,7 +5,7 @@ mod render;
 
 use crate::config::{find_variant, set_center, DEFAULT_VARIANT, F64_MAX_ZOOM, MAIN_MAX_ZOOM, OUT_ROOT};
 use crate::render::{
-    exists_frame, generate_prelude_tail, set_current_frame, max_iter_for, prec_digits_for, render_dbig, render_f64_main,
+    exists_frame, generate_prelude_tail, set_current_frame, max_iter_for, prec_digits_for, render_dbig, render_dd, render_f64_main,
     save_frame,
 };
 use std::fs;
@@ -21,6 +21,7 @@ struct Args {
     cx: Option<String>,
     cy: Option<String>,
     out: Option<String>,
+    dbig: bool,
 }
 
 fn parse_args() -> Args {
@@ -33,6 +34,7 @@ fn parse_args() -> Args {
         cx: None,
         cy: None,
         out: None,
+        dbig: false,
     };
 
     let mut it = std::env::args().skip(1).peekable();
@@ -65,6 +67,14 @@ fn parse_args() -> Args {
             "--cx" => out.cx = it.next(),
             "--cy" => out.cy = it.next(),
             "--out" => out.out = it.next(),
+            "--engine" => match it.next().as_deref() {
+                Some("dd") => out.dbig = false,
+                Some("dbig") => out.dbig = true,
+                _ => {
+                    eprintln!("--engine: dd or dbig");
+                    std::process::exit(2);
+                }
+            },
             "--main-only" => out.main_only = true,
             "--prelude-only" => out.prelude_only = true,
             "--help" | "-h" => {
@@ -125,6 +135,7 @@ Usage:
 
   --cx/--cy  center (default: CX_STR/CY_STR in config.rs)
   --out      output root; frames go to <out>/<variant>/ (default: OUT_ROOT)
+  --engine   deep frames (z > 37): dd (default) or dbig (slow reference)
 
 Examples:
   cargo run --release -- l_2560x1440
@@ -184,6 +195,8 @@ fn main() {
 
             let (img, engine_label) = if z <= F64_MAX_ZOOM {
                 (render_f64_main(v.width, v.height, z as i32, max_iter), "f64")
+            } else if !args.dbig {
+                (render_dd(v.width, v.height, z, max_iter), "dd")
             } else {
                 let prec = prec_digits_for(z, v.width, v.height);
                 print!("[prec: {}] ", prec);

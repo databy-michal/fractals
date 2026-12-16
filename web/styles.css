@@ -1200,6 +1200,9 @@ button.next-card:focus-visible,
     font-size: 11px;
     color: var(--ink-muted);
 }
+.win-content .studio-regen-list li{ grid-template-columns: 13ch 1fr 10ch 24px; }
+.studio-regen[hidden]{ display: none; }
+.studio-regen .studio-actions{ margin-top: 12px; }
 .studio-count{ text-align: right; }
 .studio-bar{
     height: 4px;

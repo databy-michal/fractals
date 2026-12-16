@@ -9,6 +9,12 @@
         the set to the manifest gs://<bucket>/sets/index.json, which is what
         the viewer's location menu is built from.
 
+   Plus a batch for sets that are already published: re-render only the deep
+   frames (REGEN below) into output/sets/<id>/r<N>/<variant>/ and upload them
+   next to the originals. Published frames are cached as immutable, so they
+   are never overwritten; the manifest entry gets a `patch` that tells the
+   viewer to take frames from..to from r<N>/ instead.
+
    Security: binds 127.0.0.1 only; CORS limited to the local dev origins;
    every /api call except /api/health needs a Firebase ID token carrying the
    custom claim `advanced: true` (verified here with the Admin SDK — the
@@ -56,6 +62,21 @@ const JOBS_DIR = path.join(SETS_DIR, "_studio");
 // Must match generator/src/config.rs (VARIANTS) and the viewer (app.js).
 const VARIANTS = ["l_1280x720", "l_1920x1080", "l_2560x1440", "p_720x1280", "p_1080x1920"];
 const FRAMES = 57; // 0..45 main + 46..55 prelude + 56 seam
+
+// Generator revision: bump it when a generator fix makes published deep frames
+// stale. A manifest entry with a lower `gen` (missing = 1) is offered for
+// re-rendering; the new frames live in sets/<id>/r<GEN_REV>/.
+//   2 — DBig frames (z > F64_MAX_ZOOM) were off scale by up to ~13 %
+const GEN_REV = 2;
+const REGEN = { dir: `r${GEN_REV}`, from: 38, to: 45 }; // F64_MAX_ZOOM + 1 .. MAIN_MAX_ZOOM
+const REGEN_FRAMES = REGEN.to - REGEN.from + 1;
+
+// Centres of the sets whose manifest entry has none (same as in web/app.js).
+const BUILTIN_CENTERS = {
+    seahorse_valley: { cx: "-0.743643887037151", cy: "0.13182590420533" },
+    tante_renate: { cx: "-0.7746806106269039", cy: "-0.1374168856037867" },
+    deep: { cx: "-1.999999117587405", cy: "0" },
+};
 
 // The sets that predate the manifest — seeds it the first time.
 const BUILTIN_SETS = [
@@ -146,6 +167,7 @@ async function countFrames(dir) {
 // Jobs (meta.json per job dir; runtime state in memory)
 // -------------------------
 const jobs = new Map(); // id → meta {id, cx, cy, createdAt, published, error}
+// jobId is a job's id, or "set:<id>" for re-rendering a published set.
 const queue = []; // [{ jobId, variant }]
 let current = null; // { jobId, variant, child, lastFrame, cancelled }
 const publishing = new Map(); // jobId → { step, variant }
@@ -168,25 +190,29 @@ async function loadJobs() {
 }
 
 async function jobView(meta) {
+    return { ...meta, ...(await renderView(meta.id, jobDir(meta.id), FRAMES)) };
+}
+
+// Render state of one queue target (a job, or "set:<id>") with its frames in dir.
+async function renderView(key, dir, total) {
     const variants = {};
     let complete = true;
     for (const v of VARIANTS) {
-        const done = await countFrames(path.join(jobDir(meta.id), v));
-        let state = done >= FRAMES ? "done" : done > 0 ? "partial" : "none";
-        if (current && current.jobId === meta.id && current.variant === v) state = "running";
-        else if (queue.some((q) => q.jobId === meta.id && q.variant === v)) state = "queued";
-        if (done < FRAMES) complete = false;
-        variants[v] = { done, total: FRAMES, state };
+        const done = await countFrames(path.join(dir, v));
+        let state = done >= total ? "done" : done > 0 ? "partial" : "none";
+        if (current && current.jobId === key && current.variant === v) state = "running";
+        else if (queue.some((q) => q.jobId === key && q.variant === v)) state = "queued";
+        if (done < total) complete = false;
+        variants[v] = { done, total, state };
     }
     return {
-        ...meta,
         variants,
         complete,
-        busy: !!(current && current.jobId === meta.id) || queue.some((q) => q.jobId === meta.id),
-        publishing: publishing.get(meta.id) || null,
-        lastFrame: current && current.jobId === meta.id ? current.lastFrame : null,
+        busy: !!(current && current.jobId === key) || queue.some((q) => q.jobId === key),
+        publishing: publishing.get(key) || null,
+        lastFrame: current && current.jobId === key ? current.lastFrame : null,
         // The frame in progress: rows done of total, ms spent on it so far.
-        frame: current && current.jobId === meta.id && current.frame
+        frame: current && current.jobId === key && current.frame
             ? {
                 variant: current.variant,
                 index: current.frame.index,
@@ -198,13 +224,52 @@ async function jobView(meta) {
     };
 }
 
+function renderTarget(key) {
+    if (key.startsWith("set:")) {
+        const id = key.slice(4);
+        const center = regenCenter((manifestSets || []).find((s) => s.id === id));
+        if (!center) return null;
+        return {
+            ...center,
+            out: regenDir(id),
+            args: ["--from", String(REGEN.from), "--to", String(REGEN.to), "--main-only"],
+            fail: async (msg) => regenErrors.set(id, msg),
+        };
+    }
+    const meta = jobs.get(key);
+    if (!meta) return null;
+    return {
+        cx: meta.cx,
+        cy: meta.cy,
+        out: jobDir(key),
+        args: [],
+        fail: async (msg) => {
+            meta.error = msg;
+            await saveMeta(meta).catch(() => {});
+        },
+    };
+}
+
+function dequeue(key) {
+    for (let i = queue.length - 1; i >= 0; i--) if (queue[i].jobId === key) queue.splice(i, 1);
+}
+
+// Stop a target: out of the queue, and kill it if it's the one rendering.
+function cancel(key) {
+    dequeue(key);
+    if (current && current.jobId === key) {
+        current.cancelled = true;
+        current.child.kill("SIGTERM");
+    }
+}
+
 function pump() {
     if (current || !queue.length) return;
     const { jobId, variant } = queue.shift();
-    const meta = jobs.get(jobId);
-    if (!meta) return pump();
+    const target = renderTarget(jobId);
+    if (!target) return pump();
 
-    const args = [variant, "--cx", meta.cx, "--cy", meta.cy, "--out", jobDir(jobId)];
+    const args = [variant, "--cx", target.cx, "--cy", target.cy, "--out", target.out, ...target.args];
     // PF_PROGRESS: the generator reports rows of the frame in progress.
     const child = spawn(GEN_BIN, args, {
         cwd: GEN_DIR,
@@ -242,10 +307,9 @@ function pump() {
         const cancelled = current && current.cancelled;
         current = null;
         if (code !== 0 && !cancelled) {
-            meta.error = `generator ${variant} exited with ${code}: ${errTail.trim().slice(-400)}`;
             // Drop the rest of this job's queue — it would likely fail too.
-            for (let i = queue.length - 1; i >= 0; i--) if (queue[i].jobId === jobId) queue.splice(i, 1);
-            await saveMeta(meta).catch(() => {});
+            dequeue(jobId);
+            await target.fail(`generator ${variant} exited with ${code}: ${errTail.trim().slice(-400)}`);
         }
         pump();
     };
@@ -256,22 +320,129 @@ function pump() {
     child.on("close", finish);
 }
 
+// -------------------------
+// Manifest (gs://<bucket>/sets/index.json)
+// -------------------------
+const MANIFEST = `gs://${BUCKET}/sets/index.json`;
+let manifestSets = null; // entries as last read or written; null = not read yet
+
+async function readManifest() {
+    const desc = await gcloud(["storage", "objects", "describe", MANIFEST, "--format=value(generation)"]);
+    let manifest = { version: 1, sets: BUILTIN_SETS.map((s) => ({ ...s })) };
+    let generation = "0"; // "must not exist yet"
+    if (desc.code === 0) {
+        generation = desc.out.trim();
+        const cat = await gcloud(["storage", "cat", MANIFEST]);
+        if (cat.code !== 0) throw new Error(`reading manifest: ${cat.err.trim()}`);
+        manifest = JSON.parse(cat.out);
+    } else if (!/not found|404|matched no objects/i.test(desc.err)) {
+        // Offline or signed out is not "there is no manifest".
+        throw new Error(`reading manifest: ${desc.err.trim().slice(-300)}`);
+    }
+    manifestSets = manifest.sets;
+    return { manifest, generation };
+}
+
+// Conditional on the generation we read: no lost update if two writes race.
+// no-cache: viewers revalidate.
+async function writeManifest(manifest, generation) {
+    const tmp = path.join(os.tmpdir(), `pf-manifest-${randomBytes(4).toString("hex")}.json`);
+    await fs.writeFile(tmp, JSON.stringify(manifest, null, 2));
+    const w = await gcloud([
+        "storage", "cp", tmp, MANIFEST,
+        `--if-generation-match=${generation}`,
+        "--cache-control=no-cache, max-age=0",
+        "--content-type=application/json",
+    ]);
+    await fs.rm(tmp, { force: true });
+    if (w.code !== 0) throw new Error(`writing manifest: ${w.err.trim().slice(-300)}`);
+    manifestSets = manifest.sets;
+}
+
+// Frames are immutable, so the viewer's disk cache can keep them.
+async function uploadVariant(localDir, remotePath) {
+    const r = await gcloud([
+        "storage", "rsync", "-r",
+        localDir,
+        `gs://${BUCKET}/sets/${remotePath}`,
+        "--cache-control=public, max-age=31536000, immutable",
+        "--content-type=image/webp",
+    ]);
+    if (r.code !== 0) throw new Error(`upload ${remotePath}: ${r.err.trim().slice(-300)}`);
+}
+
+// One publish at a time: each reads the manifest, uploads, then writes it.
+let publishChain = Promise.resolve();
+const serially = (fn) => (publishChain = publishChain.then(fn, fn));
+
+// -------------------------
+// Re-rendering the deep frames of published sets
+// -------------------------
+const regenErrors = new Map(); // set id → message
+const regenKey = (id) => `set:${id}`;
+const regenDir = (id) => path.join(SETS_DIR, id, REGEN.dir);
+const isStale = (entry) => (entry.gen || 1) < GEN_REV;
+
+function regenCenter(entry) {
+    if (!entry || !SET_ID_RE.test(entry.id)) return null;
+    if (DECIMAL_RE.test(entry.cx || "") && DECIMAL_RE.test(entry.cy || "")) return { cx: entry.cx, cy: entry.cy };
+    return BUILTIN_CENTERS[entry.id] || null;
+}
+
+async function regenView(entry) {
+    return {
+        id: entry.id,
+        label: entry.label,
+        dir: REGEN.dir,
+        fixed: !isStale(entry),
+        error: regenErrors.get(entry.id) || null,
+        ...(await renderView(regenKey(entry.id), regenDir(entry.id), REGEN_FRAMES)),
+    };
+}
+
+async function regenList() {
+    if (!manifestSets) await readManifest();
+    // Sets rendered by the fixed generator from the start have nothing to fix.
+    return manifestSets.filter((s) => regenCenter(s) && (isStale(s) || s.patch));
+}
+
+async function regenPick(ids) {
+    const list = await regenList();
+    const picked = list.filter((s) => Array.isArray(ids) && ids.includes(s.id) && isStale(s));
+    if (!picked.length) throw httpError(400, "sets: one or more ids of sets that need it");
+    return picked;
+}
+
+async function publishRegen(id) {
+    const key = regenKey(id);
+    try {
+        for (const v of VARIANTS) {
+            publishing.set(key, { step: "upload", variant: v });
+            await uploadVariant(path.join(regenDir(id), v), `${id}/${REGEN.dir}/${v}`);
+        }
+        // Only now does the viewer switch to the new frames.
+        publishing.set(key, { step: "manifest", variant: null });
+        const { manifest, generation } = await readManifest();
+        const entry = manifest.sets.find((s) => s.id === id);
+        if (!entry) throw new Error("the set is no longer in the manifest");
+        entry.gen = GEN_REV;
+        entry.patch = { ...REGEN };
+        await writeManifest(manifest, generation);
+    } catch (e) {
+        regenErrors.set(id, `publish: ${e.message}`);
+        manifestSets = null; // may hold an entry that was never written
+    } finally {
+        publishing.delete(key);
+    }
+}
+
 async function publish(meta, label, title) {
     const id = meta.id;
     const set = (step, variant = null) => publishing.set(id, { step, variant });
     try {
         // 1) Manifest (read first: the id must be unique in it).
         set("manifest");
-        const MANIFEST = `gs://${BUCKET}/sets/index.json`;
-        const desc = await gcloud(["storage", "objects", "describe", MANIFEST, "--format=value(generation)"]);
-        let manifest = { version: 1, sets: BUILTIN_SETS };
-        let generation = "0"; // "must not exist yet"
-        if (desc.code === 0) {
-            generation = desc.out.trim();
-            const cat = await gcloud(["storage", "cat", MANIFEST]);
-            if (cat.code !== 0) throw new Error(`reading manifest: ${cat.err.trim()}`);
-            manifest = JSON.parse(cat.out);
-        }
+        const { manifest, generation } = await readManifest();
 
         let setId = slugify(label);
         const taken = new Set(manifest.sets.map((s) => s.id));
@@ -280,33 +451,20 @@ async function publish(meta, label, title) {
         }
         if (!SET_ID_RE.test(setId)) throw new Error(`bad set id ${setId}`);
 
-        // 2) Frames — immutable, so the viewer's disk cache can keep them.
+        // 2) Frames.
         for (const v of VARIANTS) {
             set("upload", v);
-            const r = await gcloud([
-                "storage", "rsync", "-r",
-                path.join(jobDir(id), v),
-                `gs://${BUCKET}/sets/${setId}/${v}`,
-                "--cache-control=public, max-age=31536000, immutable",
-                "--content-type=image/webp",
-            ]);
-            if (r.code !== 0) throw new Error(`upload ${v}: ${r.err.trim().slice(-300)}`);
+            await uploadVariant(path.join(jobDir(id), v), `${setId}/${v}`);
         }
 
-        // 3) Manifest write, conditional on the generation we read (no lost
-        //    update if two publishes race). no-cache: viewers revalidate.
+        // 3) Manifest.
         set("manifest");
-        manifest.sets.push({ id: setId, label, title, cx: meta.cx, cy: meta.cy, addedAt: new Date().toISOString() });
-        const tmp = path.join(os.tmpdir(), `pf-manifest-${id}.json`);
-        await fs.writeFile(tmp, JSON.stringify(manifest, null, 2));
-        const w = await gcloud([
-            "storage", "cp", tmp, MANIFEST,
-            `--if-generation-match=${generation}`,
-            "--cache-control=no-cache, max-age=0",
-            "--content-type=application/json",
-        ]);
-        await fs.rm(tmp, { force: true });
-        if (w.code !== 0) throw new Error(`writing manifest: ${w.err.trim().slice(-300)}`);
+        manifest.sets.push({
+            id: setId, label, title, cx: meta.cx, cy: meta.cy,
+            gen: meta.gen || 1, // a job from before the fix may hold stale frames
+            addedAt: new Date().toISOString(),
+        });
+        await writeManifest(manifest, generation);
 
         // 4) Local view of the published set (relative symlink into _studio).
         await fs.symlink(path.join("_studio", id), path.join(SETS_DIR, setId)).catch(() => {});
@@ -316,6 +474,7 @@ async function publish(meta, label, title) {
         await saveMeta(meta);
     } catch (e) {
         meta.error = `publish: ${e.message}`;
+        manifestSets = null; // may hold an entry that was never written
         await saveMeta(meta).catch(() => {});
     } finally {
         publishing.delete(id);
@@ -364,11 +523,11 @@ const routes = [
         }
         if (Math.hypot(Number(cx), Number(cy)) > 2) throw httpError(400, "center is outside |c| ≤ 2");
         const list = parseVariants(variants);
-        const meta = { id: newJobId(), cx, cy, createdAt: new Date().toISOString(), published: null, error: null };
+        const meta = { id: newJobId(), cx, cy, gen: GEN_REV, createdAt: new Date().toISOString(), published: null, error: null };
         await fs.mkdir(jobDir(meta.id), { recursive: true });
         await saveMeta(meta);
         jobs.set(meta.id, meta);
-        enqueue(meta, list);
+        enqueue(meta.id, list);
         return jobView(meta);
     }],
 
@@ -380,18 +539,14 @@ const routes = [
         const { variants } = await readJson(req);
         meta.error = null;
         await saveMeta(meta);
-        enqueue(meta, parseVariants(variants));
+        enqueue(meta.id, parseVariants(variants));
         return jobView(meta);
     }],
 
     ["POST", /^\/api\/jobs\/([^/]+)\/cancel$/, async (req, [id]) => {
         await requireApproved(req);
         const meta = getJob(id);
-        for (let i = queue.length - 1; i >= 0; i--) if (queue[i].jobId === id) queue.splice(i, 1);
-        if (current && current.jobId === id) {
-            current.cancelled = true;
-            current.child.kill("SIGTERM");
-        }
+        cancel(id);
         return jobView(meta);
     }],
 
@@ -426,8 +581,47 @@ const routes = [
         if (view.busy) throw httpError(409, "still rendering");
         if (!view.complete) throw httpError(409, `all ${VARIANTS.length} variants must be complete`);
         publishing.set(id, { step: "start", variant: null });
-        publish(meta, label, title); // runs on; the UI polls
+        serially(() => publish(meta, label, title)); // runs on; the UI polls
         return jobView(meta);
+    }],
+
+    // Deep frames of the published sets: state of every set that has them stale
+    // or already replaced.
+    ["GET", /^\/api\/regen$/, async (req) => {
+        await requireApproved(req);
+        return { from: REGEN.from, to: REGEN.to, sets: await Promise.all((await regenList()).map(regenView)) };
+    }],
+
+    // { sets: [ids] } → queue the missing deep frames, set by set
+    ["POST", /^\/api\/regen\/render$/, async (req) => {
+        await requireApproved(req);
+        const picked = await regenPick((await readJson(req)).sets);
+        for (const s of picked) {
+            const view = await regenView(s);
+            if (view.publishing) continue;
+            regenErrors.delete(s.id);
+            enqueue(regenKey(s.id), VARIANTS.filter((v) => view.variants[v].state !== "done"));
+        }
+        return { ok: true };
+    }],
+
+    ["POST", /^\/api\/regen\/cancel$/, async (req) => {
+        await requireApproved(req);
+        for (const s of await regenPick((await readJson(req)).sets)) cancel(regenKey(s.id));
+        return { ok: true };
+    }],
+
+    // { sets: [ids] } → upload the complete ones and switch the manifest
+    ["POST", /^\/api\/regen\/publish$/, async (req) => {
+        await requireApproved(req);
+        for (const s of await regenPick((await readJson(req)).sets)) {
+            const view = await regenView(s);
+            if (view.publishing || view.busy || !view.complete) continue;
+            regenErrors.delete(s.id);
+            publishing.set(regenKey(s.id), { step: "start", variant: null });
+            serially(() => publishRegen(s.id));
+        }
+        return { ok: true };
     }],
 
     // Delete a local, unpublished job and its frames.
@@ -449,11 +643,14 @@ function parseVariants(v) {
     return [...new Set(list)];
 }
 
-function enqueue(meta, list) {
+function enqueue(key, list) {
     for (const variant of list) {
-        const dup = queue.some((q) => q.jobId === meta.id && q.variant === variant) ||
-            (current && current.jobId === meta.id && current.variant === variant);
-        if (!dup) queue.push({ jobId: meta.id, variant });
+        const dup = queue.some((q) => q.jobId === key && q.variant === variant) ||
+            (current && current.jobId === key && current.variant === variant);
+        if (dup) continue;
+        // A new view doesn't wait for the whole re-render batch.
+        const batch = key.startsWith("set:") ? -1 : queue.findIndex((q) => q.jobId.startsWith("set:"));
+        queue.splice(batch < 0 ? queue.length : batch, 0, { jobId: key, variant });
     }
     pump();
 }

@@ -7,6 +7,9 @@
    Flow: enter a center → render (start with the 1280×720 preview) →
    render the remaining variants → name it → publish (upload + manifest).
 
+   Above the jobs: the batch that re-renders the deep frames of sets already
+   in the menu (/api/regen) — all or one by one, then upload.
+
    Job cards are built once and then *updated* on every poll, so typing in
    a card's name field survives the 1.5 s refresh.
 
@@ -22,7 +25,8 @@
     const PREVIEW_VARIANT = "l_1280x720";
     const DECIMAL_RE = /^-?\d+(\.\d+)?$/;
     // Previews are read straight from the dev server: web/frames → output/sets.
-    const FRAMES = "frames/_studio";
+    const SETS_ROOT = "frames";
+    const FRAMES = `${SETS_ROOT}/_studio`;
 
     const root = document.getElementById("studio");
     if (!root) return;
@@ -53,6 +57,22 @@
             <p class="studio-error" hidden></p>
             <button type="submit" class="studio-btn studio-primary" data-s="studioGenerate"></button>
         </form>
+        <section class="studio-regen" hidden>
+            <h3 data-s="regenTitle"></h3>
+            <p class="studio-hint muted"></p>
+            <img class="studio-thumb" alt="" decoding="async" hidden>
+            <div class="studio-now" hidden>
+                <div class="studio-now-head"><span></span><span class="studio-now-stat"></span></div>
+                <span class="studio-bar"><span class="studio-bar-fill"></span></span>
+            </div>
+            <ul class="studio-progress studio-regen-list"></ul>
+            <p class="studio-error" hidden></p>
+            <div class="studio-actions">
+                <button type="button" class="studio-btn studio-primary" data-regen="render"></button>
+                <button type="button" class="studio-btn" data-regen="cancel"></button>
+                <button type="button" class="studio-btn studio-primary" data-regen="publish"></button>
+            </div>
+        </section>
         <h3 data-s="studioJobs"></h3>
         <p class="studio-empty muted" data-s="studioNoJobs"></p>
         <div class="studio-jobs"></div>`;
@@ -62,11 +82,14 @@
     const formError = root.querySelector(".studio-error");
     const jobsEl = root.querySelector(".studio-jobs");
     const emptyEl = root.querySelector(".studio-empty");
+    const regenEl = root.querySelector(".studio-regen");
+    let regenData = null; // last /api/regen response
     const cards = new Map(); // job id → { el, parts… }
 
     function applyStrings() {
         root.querySelectorAll("[data-s]").forEach((el) => (el.textContent = t(el.dataset.s)));
         cards.forEach((c) => c.applyStrings());
+        if (regenData) renderRegen(regenData);
     }
 
     // -------------------------
@@ -116,6 +139,12 @@
             const { jobs } = await api("GET", "/jobs");
             showStatus(null);
             renderJobs(jobs);
+            // Separate: it needs the manifest (network), the jobs don't.
+            await api("GET", "/regen").then(renderRegen, (e) => {
+                if (!e.status) throw e;
+                regenEl.hidden = false;
+                regenError(`${t("regenUnavailable")} ${e.message}`);
+            });
         } catch (e) {
             showStatus(e.status === 401 || e.status === 403 ? "studioAuth" : "studioOffline");
         } finally {
@@ -199,6 +228,133 @@
         return `${Math.floor(m / 60)} h ${m % 60} min`;
     }
 
+    // "Snímek 41 · 1920×1080 ……… 63 % · zbývá ~4 min" + its bar, for the frame
+    // in progress of a job or of the re-render batch.
+    function updateNow({ box, label, stat, fill }, f, prefix = "") {
+        box.hidden = !f;
+        if (!f) return;
+        const pct = f.total ? f.rows / f.total : 0;
+        label.textContent = `${prefix}${t("studioFrame")} ${f.index} · ${f.variant.slice(2).replace("x", "×")}`;
+        // Rows finish out of order and unevenly, so this is a rough guess.
+        const eta = f.rows > 0 && f.rows < f.total
+            ? ` · ${t("studioEta").replace("{t}", fmtDuration((f.elapsedMs * (f.total - f.rows)) / f.rows))}`
+            : "";
+        stat.textContent = `${Math.floor(pct * 100)} %${eta}`;
+        fill.style.width = `${(pct * 100).toFixed(1)}%`;
+    }
+
+    // -------------------------
+    // Re-rendering the deep frames of published sets
+    // -------------------------
+    const regenRows = new Map(); // set id → { li, name, fill, count, go }
+    const regenNow = {
+        box: regenEl.querySelector(".studio-now"),
+        label: regenEl.querySelector(".studio-now-head span"),
+        stat: regenEl.querySelector(".studio-now-stat"),
+        fill: regenEl.querySelector(".studio-bar-fill"),
+    };
+    const regenList = regenEl.querySelector(".studio-regen-list");
+    const regenThumb = regenEl.querySelector(".studio-thumb");
+    const regenErr = regenEl.querySelector(".studio-error");
+    const regenBtn = (a) => regenEl.querySelector(`.studio-actions [data-regen="${a}"]`);
+
+    function regenError(msg) {
+        regenErr.hidden = !msg;
+        regenErr.textContent = msg || "";
+    }
+
+    // What each action would apply to right now.
+    const regenPick = {
+        render: (s) => !s.fixed && !s.complete && !s.busy && !s.publishing,
+        cancel: (s) => s.busy,
+        publish: (s) => !s.fixed && s.complete && !s.busy && !s.publishing,
+    };
+
+    async function regenAct(action, ids) {
+        try {
+            await api("POST", `/regen/${action}`, { sets: ids });
+        } catch (e) {
+            regenError(e.message);
+            return;
+        }
+        refresh();
+    }
+    regenEl.addEventListener("click", (e) => {
+        const action = e.target.dataset && e.target.dataset.regen;
+        if (!action || !regenData) return;
+        const id = e.target.dataset.set;
+        regenAct(action, id ? [id] : regenData.sets.filter(regenPick[action]).map((s) => s.id));
+    });
+
+    function regenRow(id) {
+        const li = el("li");
+        const name = el("span", "studio-v");
+        const bar = el("span", "studio-bar");
+        const fill = el("span", "studio-bar-fill");
+        bar.append(fill);
+        const count = el("span", "studio-count");
+        const go = el("button", "studio-row-btn");
+        go.type = "button";
+        go.dataset.set = id;
+        li.append(name, bar, count, go);
+        regenList.append(li);
+        return { li, name, fill, count, go };
+    }
+
+    function renderRegen(data) {
+        regenData = data;
+        const sets = data.sets;
+        regenEl.hidden = !sets.length;
+        regenEl.querySelector(".studio-hint").textContent =
+            t("regenHint").replace("{range}", `${data.from}–${data.to}`);
+
+        sets.forEach((s) => {
+            if (!regenRows.has(s.id)) regenRows.set(s.id, regenRow(s.id));
+            const r = regenRows.get(s.id);
+            const vs = Object.values(s.variants);
+            const done = vs.reduce((a, v) => a + v.done, 0);
+            const total = vs.reduce((a, v) => a + v.total, 0);
+            const running = vs.some((v) => v.state === "running");
+            r.name.textContent = s.label;
+            r.fill.style.width = s.fixed ? "100%" : `${Math.round((100 * done) / total)}%`;
+            r.count.textContent = s.fixed ? t("statePublished")
+                : s.publishing ? t("statePublishing")
+                : s.busy && !running ? t("stateQueued")
+                : s.complete ? t("stateDone") : `${done}/${total}`;
+            r.li.dataset.state = running ? "running" : s.busy ? "queued" : s.complete || s.fixed ? "done" : done ? "partial" : "none";
+            const action = s.busy ? "cancel" : "render";
+            const can = regenPick[action](s);
+            r.go.style.visibility = can ? "" : "hidden";
+            r.go.disabled = !can;
+            r.go.dataset.regen = action;
+            r.go.dataset.action = s.busy ? "pause" : "render";
+            r.go.textContent = s.busy ? "⏸" : "▶";
+            r.go.title = `${t(s.busy ? "regenStopOne" : "regenOne")} ${s.label}`;
+            r.go.setAttribute("aria-label", r.go.title);
+        });
+        regenRows.forEach((r, id) => {
+            if (sets.some((s) => s.id === id)) return;
+            r.li.remove();
+            regenRows.delete(id);
+        });
+
+        const active = sets.find((s) => s.frame || s.lastFrame);
+        updateNow(regenNow, active && active.frame, active ? `${active.label} · ` : "");
+        const last = active && active.lastFrame;
+        regenThumb.hidden = !last;
+        if (last) {
+            const src = `${SETS_ROOT}/${active.id}/${active.dir}/${last.variant}/frame_${String(last.index).padStart(5, "0")}.webp`;
+            if (regenThumb.getAttribute("src") !== src) regenThumb.src = src;
+        }
+
+        [["render", "regenAll"], ["cancel", "studioStop"], ["publish", "regenPublish"]].forEach(([a, key]) => {
+            const n = sets.filter(regenPick[a]).length;
+            regenBtn(a).hidden = !n;
+            regenBtn(a).textContent = a === "cancel" ? t(key) : `${t(key)} (${n})`;
+        });
+        regenError(sets.filter((s) => s.error).map((s) => `${s.label}: ${s.error}`).join(" · "));
+    }
+
     function createCard(id) {
         const card = el("article", "studio-job");
         const head = el("header", "studio-job-head");
@@ -210,8 +366,7 @@
         thumb.alt = "";
         thumb.decoding = "async";
 
-        // The frame in progress (under the thumbnail of the last finished one):
-        // "Snímek 41 · 1920×1080 ……… 63 % · zbývá ~4 min" + its own bar.
+        // The frame in progress (under the thumbnail of the last finished one).
         const now = el("div", "studio-now");
         const nowHead = el("div", "studio-now-head");
         const nowLabel = el("span");
@@ -336,18 +491,7 @@
             thumb.hidden = !src;
             if (src && thumb.getAttribute("src") !== src) thumb.src = src;
 
-            const f = j.frame;
-            now.hidden = !f;
-            if (f) {
-                const pct = f.total ? f.rows / f.total : 0;
-                nowLabel.textContent = `${t("studioFrame")} ${f.index} · ${f.variant.slice(2).replace("x", "×")}`;
-                // Rows finish out of order and unevenly, so this is a rough guess.
-                const eta = f.rows > 0 && f.rows < f.total
-                    ? ` · ${t("studioEta").replace("{t}", fmtDuration((f.elapsedMs * (f.total - f.rows)) / f.rows))}`
-                    : "";
-                nowStat.textContent = `${Math.floor(pct * 100)} %${eta}`;
-                nowFill.style.width = `${(pct * 100).toFixed(1)}%`;
-            }
+            updateNow({ box: now, label: nowLabel, stat: nowStat, fill: nowFill }, j.frame);
 
             VARIANTS.forEach((v) => {
                 const s = j.variants[v];
