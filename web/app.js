@@ -78,6 +78,10 @@
 
     const RETICLE_AUTOHIDE_MS = 2200;
 
+    // Last frame of the main zoom (generator config.rs), for zoom_depth events.
+    const MAIN_MAX_ZOOM = 45;
+    const ZOOM_MARKS = [25, 50, 75, 100];
+
     // The set list comes from the manifest gs://<bucket>/sets/index.json
     // (written by the studio server on publish — studio/server.js). These
     // built-ins are the fallback if it can't be loaded; both containers are
@@ -549,6 +553,7 @@
         const idx = mod(i, n);
         const nextSet = SET_ORDER[idx];
 
+        if (nextSet !== state.setName) track("view_select", { view_id: nextSet });
         setMenuActive(nextSet);
         configureSet(nextSet, { preservePos: false });
     }
@@ -867,6 +872,17 @@
         if (hudProgress) hudProgress.setAttribute("aria-valuenow", String(pct));
         if (hudProgress) hudProgress.classList.toggle("buffering", !isReadyForBase(base));
 
+        // Depth reached while zooming in: share of the main zoom (the flyout
+        // behind it doesn't count, nor does getting there backwards).
+        if (delta > 0) {
+            ZOOM_MARKS.forEach((percent) => {
+                const at = (MAIN_MAX_ZOOM * percent) / 100;
+                if (state.lastVirtualPos < at && state.virtualPos >= at) {
+                    track("zoom_depth", { view_id: state.setName, percent }, `zoom:${state.setName}:${percent}`);
+                }
+            });
+        }
+
         state.lastVirtualPos = state.virtualPos;
     }
 
@@ -990,6 +1006,24 @@
         return !window.PF_EDITOR || window.PF_EDITOR.tryLeave(name);
     }
 
+    // Measurement (web/visits.js). Optional: without it — or while it is off —
+    // nobody is asked and the story has no consent step.
+    const visits = window.PF_VISITS && window.PF_VISITS.enabled ? window.PF_VISITS : null;
+    const consentBanner = document.getElementById("consent-banner");
+    if (!visits) {
+        const step = document.getElementById("step-consent");
+        if (step) step.remove();
+    }
+    function track(name, params, onceKey) {
+        if (visits) visits.event(name, params, onceKey);
+    }
+    // The data-i18n key of a step: on the section itself, or on the text
+    // inside it (the consent step, whose buttons are not part of the text).
+    function stepKeyOf(el) {
+        const holder = el && (el.hasAttribute("data-i18n") ? el : el.querySelector("[data-i18n]"));
+        return holder ? holder.getAttribute("data-i18n") : undefined;
+    }
+
     const infoSteps = infoContent ? Array.from(infoContent.querySelectorAll(".info-step")) : [];
 
     let infoStepIndex = (() => {
@@ -1019,6 +1053,9 @@
         }
 
         if (infoContent) infoContent.scrollTop = 0;
+
+        const key = stepKeyOf(infoSteps[infoStepIndex]);
+        track("story_step", { step_key: key, step_number: infoStepIndex + 1 }, `story:${key}`);
     }
 
     // Thin aliases over the shared window controller (defined below).
@@ -1063,6 +1100,36 @@
             if (e.target.closest("[data-open-about]")) aboutWin.open();
             else if (e.target.closest("[data-open-view]")) viewWin.open();
             else if (e.target.closest("[data-close-info]")) closeInfo();
+        });
+    }
+
+    // Consent buttons (story step and banner).
+    function syncConsent() {
+        document.querySelectorAll("[data-consent]").forEach((b) => {
+            b.textContent = t("ui", b.dataset.consent === "granted" ? "consentGrant" : "consentDeny");
+            b.setAttribute("aria-pressed", String(!!visits && visits.choice() === b.dataset.consent));
+        });
+        if (consentBanner) consentBanner.setAttribute("aria-label", t("ui", "consentLabel"));
+    }
+    if (visits) {
+        document.addEventListener("click", (e) => {
+            // The banner's link to where the choice lives; the step asks from there on.
+            if (e.target.closest("[data-open-consent]")) {
+                consentBanner.hidden = true;
+                openInfo();
+                showInfoStep(infoSteps.findIndex((el) => el.id === "step-consent"));
+                return;
+            }
+            const btn = e.target.closest("[data-consent]");
+            if (!btn) return;
+            visits.decide(btn.dataset.consent, consentBanner && consentBanner.contains(btn) ? "banner" : "story");
+        });
+        window.addEventListener("pf-consent", (e) => {
+            syncConsent();
+            if (consentBanner) consentBanner.hidden = true;
+            // The first answer in the story carries on with it; a later change
+            // stays put, so that it can be seen.
+            if (e.detail.first && e.detail.source === "story") nextInfoStep();
         });
     }
 
@@ -1144,6 +1211,7 @@
         function open() {
             if (!panel) return;
             if (isMinimized()) restore();
+            if (!isOpen() && name !== "gen") track("window_open", { window_name: name });
             panel.classList.add("open");
             panel.setAttribute("aria-hidden", "false");
             if (onOpen) onOpen();
@@ -1996,6 +2064,9 @@
         statePublishing: "nahrává se",
         statePublished: "zařazeno",
         portraitAlt: "Michal Filípek",
+        consentGrant: "Souhlasím",
+        consentDeny: "Nesouhlasím",
+        consentLabel: "Měření návštěvnosti",
         loaderLoading: "Načítám snímky…",
         // Text editor (editor.js) — Czech only: it edits the Czech source.
         editText: "Upravit text",
@@ -2069,9 +2140,11 @@
         if (lang === "cs") {
             applyCzechTypography(infoContent);
             if (aboutContent) applyCzechTypography(aboutContent);
+            if (consentBanner) applyCzechTypography(consentBanner);
             const genContent = document.getElementById("gen-content");
             if (genContent) applyCzechTypography(genContent);
         }
+        syncConsent();
         // Only the info window carries TeX; the about window needs no KaTeX pass.
         renderInfoMath();
 
@@ -2126,7 +2199,9 @@
     langItems.forEach((item) => {
         item.addEventListener("click", () => {
             const next = item.getAttribute("data-lang");
-            if (next && next !== lang && leaveEditor()) applyLanguage(next);
+            if (!next || next === lang || !leaveEditor()) return;
+            applyLanguage(next);
+            track("language_change", { ui_language: next });
         });
     });
 
@@ -2141,7 +2216,7 @@
         genWindow: genWin,
         windows: { info: infoWin, about: aboutWin, view: viewWin },
         // For web/editor.js: what each window shows, and the saved text back.
-        stepKey: () => infoSteps[infoStepIndex] && infoSteps[infoStepIndex].getAttribute("data-i18n"),
+        stepKey: () => stepKeyOf(infoSteps[infoStepIndex]),
         setId: () => state.setName,
         setSectionText(key, html) {
             csStepHtml.set(key, html);
@@ -2162,6 +2237,8 @@
     }
 
     const startupLater = startupWindows();
+    // Not greeted by the story, which asks by itself: ask here.
+    if (visits && consentBanner && visits.choice() === null && !infoWin.isOpen()) consentBanner.hidden = false;
 
     Promise.all([resolveFrameBase(), loadManifest()]).then(([base]) => {
         FRAME_BASE = base;

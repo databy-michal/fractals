@@ -1,0 +1,128 @@
+{
+  "exportFormatVersion": 2,
+  "exportTime": "2026-12-17 12:00:00",
+  "containerVersion": {
+    "path": "accounts/0/containers/0/versions/0",
+    "accountId": "0",
+    "containerId": "0",
+    "containerVersionId": "0",
+    "container": {
+      "path": "accounts/0/containers/0",
+      "accountId": "0",
+      "containerId": "0",
+      "name": "PF 2027 server",
+      "publicId": "GTM-MM3GHCW4",
+      "usageContext": [
+        "SERVER"
+      ]
+    },
+    "client": [
+      {
+        "accountId": "0",
+        "containerId": "0",
+        "clientId": "1",
+        "name": "GA4",
+        "type": "gaaw_client",
+        "parameter": [
+          {
+            "type": "BOOLEAN",
+            "key": "activateGtagSupport",
+            "value": "false"
+          },
+          {
+            "type": "BOOLEAN",
+            "key": "activateDefaultPaths",
+            "value": "true"
+          },
+          {
+            "type": "TEMPLATE",
+            "key": "cookieManagement",
+            "value": "js"
+          }
+        ],
+        "priority": 0
+      }
+    ],
+    "trigger": [
+      {
+        "accountId": "0",
+        "containerId": "0",
+        "triggerId": "1",
+        "name": "GA4 client events",
+        "type": "ALWAYS",
+        "filter": [
+          {
+            "type": "EQUALS",
+            "parameter": [
+              {
+                "type": "TEMPLATE",
+                "key": "arg0",
+                "value": "{{Client Name}}"
+              },
+              {
+                "type": "TEMPLATE",
+                "key": "arg1",
+                "value": "GA4"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "tag": [
+      {
+        "accountId": "0",
+        "containerId": "0",
+        "tagId": "1",
+        "name": "GA4 - forward all events",
+        "type": "sgtmgaaw",
+        "parameter": [
+          {
+            "type": "BOOLEAN",
+            "key": "redactVisitorIp",
+            "value": "false"
+          },
+          {
+            "type": "TEMPLATE",
+            "key": "epToIncludeDropdown",
+            "value": "all"
+          },
+          {
+            "type": "BOOLEAN",
+            "key": "enableGoogleSignals",
+            "value": "false"
+          },
+          {
+            "type": "TEMPLATE",
+            "key": "upToIncludeDropdown",
+            "value": "all"
+          }
+        ],
+        "firingTriggerId": [
+          "1"
+        ],
+        "tagFiringOption": "ONCE_PER_EVENT",
+        "monitoringMetadata": {
+          "type": "MAP"
+        },
+        "consentSettings": {
+          "consentStatus": "NOT_SET"
+        }
+      }
+    ],
+    "builtInVariable": [
+      {
+        "accountId": "0",
+        "containerId": "0",
+        "type": "CLIENT_NAME",
+        "name": "Client Name"
+      },
+      {
+        "accountId": "0",
+        "containerId": "0",
+        "type": "EVENT_NAME",
+        "name": "Event Name"
+      }
+    ]
+  }
+}

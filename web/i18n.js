@@ -25,14 +25,26 @@ window.PF_I18N = {
 
                 <p>This year again, for my New Year’s greeting, I dived deep into the fractal structure of the Mandelbrot set.</p>
 
-                <p>Instead of fireworks, I have been making fractals since 2018. Luckily, even with the headlong progress of technology in recent years, the nature of this exercise gives me no reason to think I could ever be done with it and have the subject exhausted. So hopefully it will last me a few more years.</p>
+                <p>Instead of fireworks, I have been making fractals since 2018. Luckily, even with the headlong progress of technology in recent years, the nature of this exercise gives me no reason to think I could ever be done with it and have the subject exhausted.</p>
 
-                <p>I wish the same to everyone reading this. All the best in the new year, and may your subjects stay unexhausted in 2027 too.</p>
+                <p>I wish you the same. All the best in the new year, and may your subjects, too, stay unexhausted in 2027.</p>
 
                 <p class="muted tip">
                     Tip: page through with the arrows below (<kbd>←</kbd>/<kbd>→</kbd>) or with the keys.
                 </p>
             `,
+
+            "step-consent": `
+                    <h3>I’ll ask, I have to</h3>
+                    <p>May I measure your use of this website with Google Analytics, which stores cookies in your browser to do so?</p>
+                    <p>Without your consent nothing is measured and everything here works just the same. You can change your decision at any time.</p>
+                `,
+
+            "consent-banner": `
+        <h3>I’ll ask, I have to</h3>
+        <p>May I measure your use of this website with Google Analytics, which stores cookies in your browser to do so?</p>
+        <p>Without your consent nothing is measured and everything here works just the same. You can change your decision at any time <button type="button" class="link-inline" data-open-consent>here</button>.</p>
+    `,
 
             "step-controls": `
                 <h3>Controls</h3>
@@ -152,6 +164,9 @@ window.PF_I18N = {
                 "The Feigenbaum point (−1.4011551890…) lies on the real axis where the period-doubling cascade ends: the discs of period 1, 2, 4, 8, 16… shrink by a factor of about 4.669 each time. That is Feigenbaum's constant δ, the same for a whole class of dynamical systems, from a dripping tap to population models.",
                 "Diving into the point itself doesn't work: the iteration count there grows so fast with every zoom that the deep frames would turn black. So we aim at its neighbour three ten-thousandths to the left, the Misiurewicz point M(33,16): the orbit of zero settles after 33 steps onto a repelling cycle of length 16. Here 32 chaotic bands merge into 16, and these points approach the Feigenbaum point with the same ratio δ. Around it the set is asymptotically self-similar, so the dive never ends in a black disc.",
             ],
+            deep: [
+                "A deep view towards the left edge of the set, a tiny bit away from its very end. For a very long time it looks as if there is not much there, an empty corridor, shadows of colonnades, until suddenly, almost at the end of our view, rays of light burst in all directions and all at once absolutely everything is there again.",
+            ],
         },
         // Plain-text strings set from app.js (button titles / aria-labels).
         ui: {
@@ -220,6 +235,9 @@ window.PF_I18N = {
             statePartial: "partial",
             statePublishing: "uploading",
             statePublished: "published",
+            consentGrant: "I agree",
+            consentDeny: "I don’t agree",
+            consentLabel: "Visit measurement",
             loaderLoading: "Loading frames…", // cs: "Načítám snímky…" (frame preload overlay/chip; "n/57" is appended)
         },
     },
