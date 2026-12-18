@@ -79,7 +79,7 @@ window.PF_I18N = {
                     The word fractal denotes a geometric shape that, despite its simple definition, shows an infinitely complex structure.
                     It is marked by self-similarity across scales and by a rich, intricate and seemingly natural build, written down in one brief mathematical formula.
                 </p>
-                <p>One of the most famous fractals is the boundary of the so-called Mandelbrot set. It is a set of complex numbers, that is, of points in a plane, and its rendering is what this website is about.</p>
+                <p>One of the most famous fractals is the boundary of the so-called Mandelbrot set. It is a set of complex numbers, that is, of points in a plane, that share a certain quality, and its rendering is what this website is about.</p>
             `,
 
             "step-mandelbrot": `
@@ -159,23 +159,28 @@ window.PF_I18N = {
         // View window notes, keyed by set id (cs: views.js).
         views: {
             seahorse_valley: [
-                "Seahorse Valley is the notch between the main cardioid and the large period-2 disc, around −0.75 on the real axis. The boundary curls into double spirals with tails that look like seahorses — hence the name.",
-                "The dive heads for one of the favourite targets of deep zooms. The spirals repeat at ever smaller scales, but never exactly: the Mandelbrot set is only approximately self-similar, every copy is a little different.",
+                "Seahorse Valley is one of the favourite targets of deep zooms. The boundary of the set curls here into double spirals with tails that look like seahorses.",
+                "The spirals repeat at ever smaller scales, but never exactly. The Mandelbrot set is only approximately self-similar, every copy is a little different.",
             ],
             tante_renate: [
                 "This spot comes from Paul Bourke's collection “The Mandelbrot at a Glance” (2002). Next to the picture Bourke gives only the coordinates and a short credit: the location was sent in by “Tante Renate”.",
                 "The point lies in the lower half of Seahorse Valley — the set is symmetric about the real axis, so this is the mirror image of the region the first view dives into. Bourke shows it about 1.5·10⁻¹² across; our dive ends roughly one order of magnitude deeper.",
             ],
             elephant: [
-                "Elephant Valley lies on the right side of the main cardioid, near its cusp at ¼. The outgrowths along the valley curl into trunks — rows of elephant heads that shrink towards the cusp.",
-                "We computed the centre of this dive: it is the Misiurewicz point M(7,5), where the orbit of zero settles after seven steps onto a repelling cycle of length 5. Around it the set is asymptotically self-similar, so the zoom never ends in a black disc — roughly every four octaves the motif returns, rotated each time.",
+                "Elephant Valley lies on the right side of the main cardioid, near its cusp. The outgrowths along the valley curl into trunks, into shapes that look like rows of elephant heads shrinking towards the cusp.",
+                "Around the centre of the dive the set is asymptotically self-similar, so the elephant-head motif returns roughly every nineteen-fold zoom, rotated each time. “Asymptotically self-similar” means that the deeper we go, the closer the likeness.",
             ],
             feigenbaum: [
-                "The Feigenbaum point (−1.4011551890…) lies on the real axis where the period-doubling cascade ends: the discs of period 1, 2, 4, 8, 16… shrink by a factor of about 4.669 each time. That is Feigenbaum's constant δ, the same for a whole class of dynamical systems, from a dripping tap to population models.",
-                "Diving into the point itself doesn't work: the iteration count there grows so fast with every zoom that the deep frames would turn black. So we aim at its neighbour three ten-thousandths to the left, the Misiurewicz point M(33,16): the orbit of zero settles after 33 steps onto a repelling cycle of length 16. Here 32 chaotic bands merge into 16, and these points approach the Feigenbaum point with the same ratio δ. Around it the set is asymptotically self-similar, so the dive never ends in a black disc.",
+                "The Feigenbaum point takes us into a spruce forest above a mountain lake. It lies on the real axis where the period-doubling cascade ends.",
+                "A row of roundish parts attaches to the cardioid from the left, each to the one before it. They keep shrinking, and the ratio of their sizes approaches 4.669. That is Feigenbaum's constant δ, the same for a whole class of dynamical systems, from a dripping tap to population models.",
+                "Diving into the point itself doesn't work: the iteration count there grows too fast with every zoom. So we aim at its neighbour three ten-thousandths to the left.",
             ],
             deep: [
                 "A deep view towards the left edge of the set, a tiny bit away from its very end. For a very long time it looks as if there is not much there, an empty corridor, shadows of colonnades, until suddenly, almost at the end of our view, rays of light burst in all directions and all at once absolutely everything is there again.",
+            ],
+            star_islands: [
+                "I found this spot while looking for a place where Julia sets, relatives of the Mandelbrot set, could be seen. I don't think they really show, but it is a lovely dive all the same.",
+                "The slender filaments of the star-shaped outgrowths show nicely that peculiar quality of the whole boundary of the Mandelbrot set. Even though the picture is still and nothing really moves, the fineness and richness of the structure make the link between the human eye and the brain sense a kind of pulsing liveliness, not unlike the delicate tentacles of cnidarians, dandelion fluff in the wind or the throbbing web of capillaries under the skin.",
             ],
         },
         // Plain-text strings set from app.js (button titles / aria-labels).
