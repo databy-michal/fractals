@@ -1161,6 +1161,50 @@
         infoContent.addEventListener("touchcancel", () => (sx = null), { passive: true });
     }
 
+    // The consent banner: closing it decides nothing (nothing is measured);
+    // on desktop it drags by its title bar like the windows, kept on screen.
+    // Not persisted — it is gone once the visitor has chosen.
+    if (consentBanner) {
+        const closeBtn = document.getElementById("consent-close");
+        if (closeBtn) closeBtn.addEventListener("click", () => (consentBanner.hidden = true));
+        const header = document.getElementById("consent-header");
+        let drag = null;
+        if (header) {
+            header.addEventListener("pointerdown", (e) => {
+                if (WIDGETS_MOBILE_MQ.matches || e.target.closest("button")) return;
+                if (e.pointerType === "mouse" && e.button !== 0) return;
+                const r = consentBanner.getBoundingClientRect();
+                // From the CSS centring to explicit px, once.
+                consentBanner.style.left = `${r.left}px`;
+                consentBanner.style.top = `${r.top}px`;
+                consentBanner.style.bottom = "auto";
+                consentBanner.style.transform = "none";
+                drag = { id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top, w: r.width, h: r.height };
+                header.setPointerCapture(e.pointerId);
+                consentBanner.classList.add("dragging");
+                e.preventDefault();
+            });
+            header.addEventListener("pointermove", (e) => {
+                if (!drag || e.pointerId !== drag.id) return;
+                const x = Math.min(Math.max(0, e.clientX - drag.dx), window.innerWidth - drag.w);
+                const y = Math.min(Math.max(0, e.clientY - drag.dy), window.innerHeight - drag.h);
+                consentBanner.style.left = `${x}px`;
+                consentBanner.style.top = `${y}px`;
+            });
+            const end = (e) => {
+                if (!drag || e.pointerId !== drag.id) return;
+                drag = null;
+                consentBanner.classList.remove("dragging");
+            };
+            header.addEventListener("pointerup", end);
+            header.addEventListener("pointercancel", end);
+        }
+        // Into the mobile layout: back to the CSS placement.
+        WIDGETS_MOBILE_MQ.addEventListener("change", () => {
+            ["left", "top", "bottom", "transform"].forEach((p) => consentBanner.style.removeProperty(p));
+        });
+    }
+
     // Consent buttons (story step and banner).
     function syncConsent() {
         document.querySelectorAll("[data-consent]").forEach((b) => {
@@ -1168,6 +1212,8 @@
             b.setAttribute("aria-pressed", String(!!visits && visits.choice() === b.dataset.consent));
         });
         if (consentBanner) consentBanner.setAttribute("aria-label", t("ui", "consentLabel"));
+        const consentTitle = document.getElementById("consent-title-text");
+        if (consentTitle) consentTitle.textContent = t("ui", "consentLabel");
     }
     if (visits) {
         document.addEventListener("click", (e) => {

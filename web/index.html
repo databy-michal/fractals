@@ -6,14 +6,14 @@
     <title>PF 2027</title>
 
     <!-- Primary SEO snippet -->
-    <meta name="description" content="PF 2027: interaktivní ponor do Mandelbrotovy množiny - tři lokace: Seahorse valley, The Courtesy of tante Renate, deep dive.">
+    <meta name="description" content="Přání do nového roku od Michala Filípka: interaktivní ponor do Mandelbrotovy množiny, nekonečný zoom do fraktálu v několika pohledech, od údolí mořských koníků po hvězdné ostrovy.">
 
     <link rel="canonical" href="https://pf2027.michal.filipek.online/">
 
     <!-- Open Graph (Facebook, Instagram, Slack, etc.) -->
     <meta property="og:site_name" content="PF 2027">
-    <meta property="og:title" content="PF 2027 — Deep Dive Mandelbrot">
-    <meta property="og:description" content="Interaktivní ponor do Mandelbrotovy množiny - tři lokace: Seahorse valley, The Courtesy of tante Renate, deep dive.">
+    <meta property="og:title" content="PF 2027 přeje Michal Filípek">
+    <meta property="og:description" content="Přání do nového roku od Michala Filípka: interaktivní ponor do Mandelbrotovy množiny, nekonečný zoom do fraktálu v několika pohledech, od údolí mořských koníků po hvězdné ostrovy.">
     <meta property="og:url" content="https://pf2027.michal.filipek.online/">
     <meta property="og:type" content="website">
     <meta property="og:locale" content="cs_CZ">
@@ -21,16 +21,16 @@
     <!-- IMPORTANT: use an absolute, publicly accessible HTTPS image URL -->
     <meta property="og:image" content="https://storage.googleapis.com/fractals-516614-frames/meta/fractals.jpg">
     <meta property="og:image:secure_url" content="https://storage.googleapis.com/fractals-516614-frames/meta/fractals.jpg">
-    <meta property="og:image:alt" content="PF 2027 — Mandelbrot fractal deep dive preview">
+    <meta property="og:image:alt" content="Detail Mandelbrotovy množiny, náhled PF 2027">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
 
     <!-- Twitter/X (also helps some apps even if you don't care about X) -->
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="PF 2027 — Deep Dive Mandelbrot">
-    <meta name="twitter:description" content="PF 2027: interaktivní ponor do Mandelbrotovy množiny.">
+    <meta name="twitter:title" content="PF 2027 přeje Michal Filípek">
+    <meta name="twitter:description" content="Přání do nového roku od Michala Filípka: interaktivní ponor do Mandelbrotovy množiny, nekonečný zoom do fraktálu v několika pohledech, od údolí mořských koníků po hvězdné ostrovy.">
     <meta name="twitter:image" content="https://storage.googleapis.com/fractals-516614-frames/meta/fractals.jpg">
-    <meta name="twitter:image:alt" content="PF 2027 — Mandelbrot fractal deep dive preview">
+    <meta name="twitter:image:alt" content="Detail Mandelbrotovy množiny, náhled PF 2027">
 
     <!-- Helps reduce TLS/connection setup latency to GCS -->
     <link rel="preconnect" href="https://storage.googleapis.com" crossorigin>
@@ -53,19 +53,19 @@
          immutable for a year, so a returning visitor would otherwise pair new
          markup with stale scripts. Bump ASSET_VER on every app.js/styles.css/
          i18n.js change that the markup depends on. -->
-    <link rel="stylesheet" href="styles.css?v=23" />
+    <link rel="stylesheet" href="styles.css?v=24" />
 
-    <script defer src="i18n.js?v=23"></script>
-    <script defer src="widgets.js?v=23"></script>
+    <script defer src="i18n.js?v=24"></script>
+    <script defer src="widgets.js?v=24"></script>
     <!-- views.js: ?v= is a hash of its content, kept up to date by the text editor -->
     <script defer src="views.js?v=4feb2220"></script>
-    <script defer src="visits.js?v=23"></script>
-    <script defer src="app.js?v=23"></script>
+    <script defer src="visits.js?v=24"></script>
+    <script defer src="app.js?v=24"></script>
     <!-- Modules are deferred too and run after app.js; auth.js talks to it via
          window.PF_AUTH + the "pf-auth" event. -->
-    <script defer src="studio.js?v=23"></script>
-    <script defer src="editor.js?v=23"></script>
-    <script type="module" src="auth.js?v=23"></script>
+    <script defer src="studio.js?v=24"></script>
+    <script defer src="editor.js?v=24"></script>
+    <script type="module" src="auth.js?v=24"></script>
 
     <script defer
             src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/katex.min.js"
@@ -385,6 +385,17 @@
 <!-- Consent to measurement for visitors who came without the PF story (in the
      story it is #step-consent). Shown by app.js, see visits.js. -->
 <div id="consent-banner" role="region" aria-label="Měření návštěvnosti" hidden>
+    <!-- Looks like the windows (win-header / win-content) and, on desktop,
+         drags by its title bar like them (app.js); it is not a window
+         controller instance: no dock, no Esc, doesn't block ←/→. -->
+    <div id="consent-header" class="win-header">
+        <div class="win-title"><span class="dot"></span><span id="consent-title-text">Měření návštěvnosti</span></div>
+        <div class="win-controls">
+            <button type="button" class="win-lang" data-lang-toggle lang="en">EN</button>
+            <button type="button" id="consent-close" class="win-close" aria-label="Zavřít" title="Zavřít">×</button>
+        </div>
+    </div>
+    <div class="win-content consent-body">
     <section data-i18n="consent-banner">
         <h3>Zeptám se, musím</h3>
         <p>Můžu měřit Tvé použití tohoto webu pomocí Google Analytics, které si k tomu v Tvém prohlížeči uloží cookies?</p>
@@ -393,6 +404,7 @@
     <div class="consent-actions">
         <button type="button" class="consent-btn" data-consent="granted" aria-pressed="false">Souhlasím</button>
         <button type="button" class="consent-btn" data-consent="denied" aria-pressed="false">Nesouhlasím</button>
+    </div>
     </div>
 </div>
 
