@@ -18,7 +18,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 
-const SECTIONS = ["step-pf", "step-controls", "step-fractals", "step-mandelbrot", "step-next", "about-window"];
+const SECTIONS = ["step-pf", "step-consent", "step-controls", "step-fractals", "step-mandelbrot", "step-next", "about-window"];
 const VIEW_KEY_RE = /^view:([a-z0-9_]{1,48})$/;
 const MAX_LENGTH = 60_000;
 

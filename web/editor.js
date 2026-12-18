@@ -156,7 +156,7 @@
     const INLINE = new Set(["STRONG", "EM", "U", "A", "KBD", "CODE", "SUB", "SUP", "BR"]);
     const BLOCK = new Set(["H2", "H3", "P", "UL", "OL", "LI", "BLOCKQUOTE"]);
     const RENAME = { B: "strong", I: "em", DIV: "p" };
-    const CLASSES = new Set(["muted", "tip", "desktop-only", "about-item"]);
+    const CLASSES = new Set(["muted", "tip", "desktop-only", "mobile-only", "about-item"]);
 
     function rename(node, tag) {
         const next = document.createElement(tag);

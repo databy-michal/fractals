@@ -75,8 +75,17 @@
     const GATE_AHEAD = 10;
     const GATE_TIMEOUT_MS = 12000;
     const PREFETCH_CONCURRENCY = 4;
+    // Variants whose sets are too big to prefetch the neighbours too: on a
+    // large monitor the active set alone is up to ~260 MB, and every byte
+    // fetched from the bucket is paid egress. The neighbours then load on
+    // switching (sliding window + this set's own prefetch).
+    const PREFETCH_ACTIVE_ONLY = new Set(["l_2560x1440"]);
 
     const RETICLE_AUTOHIDE_MS = 2200;
+
+    // Last frame of the main zoom (generator config.rs), for zoom_depth events.
+    const MAIN_MAX_ZOOM = 45;
+    const ZOOM_MARKS = [25, 50, 75, 100];
 
     // The set list comes from the manifest gs://<bucket>/sets/index.json
     // (written by the studio server on publish — studio/server.js). These
@@ -549,6 +558,7 @@
         const idx = mod(i, n);
         const nextSet = SET_ORDER[idx];
 
+        if (nextSet !== state.setName) track("view_select", { view_id: nextSet });
         setMenuActive(nextSet);
         configureSet(nextSet, { preservePos: false });
     }
@@ -754,11 +764,13 @@
         const base = Math.floor(state.virtualPos);
         for (let k = 0; k < state.playFrames.length; k++) queue.push(urlForPlayPos(base + k));
         // Only the neighbours (what ←/→ and a swipe reach next), not every
-        // set: with a growing manifest "all" would mean hundreds of MB.
+        // set: with a growing manifest "all" would mean hundreds of MB. On
+        // the largest variant not even those (PREFETCH_ACTIVE_ONLY).
         const i = setIndex(state.setName);
         const n = SET_ORDER.length;
         const neighbours = new Set([SET_ORDER[mod(i + 1, n)], SET_ORDER[mod(i - 1, n)]]);
         neighbours.delete(state.setName);
+        if (PREFETCH_ACTIVE_ONLY.has(state.variantKey)) neighbours.clear();
         neighbours.forEach((name) => queue.push(...setFrameUrls(name)));
 
         let idx = 0;
@@ -866,6 +878,17 @@
         if (hudFill) hudFill.style.width = `${pct}%`;
         if (hudProgress) hudProgress.setAttribute("aria-valuenow", String(pct));
         if (hudProgress) hudProgress.classList.toggle("buffering", !isReadyForBase(base));
+
+        // Depth reached while zooming in: share of the main zoom (the flyout
+        // behind it doesn't count, nor does getting there backwards).
+        if (delta > 0) {
+            ZOOM_MARKS.forEach((percent) => {
+                const at = (MAIN_MAX_ZOOM * percent) / 100;
+                if (state.lastVirtualPos < at && state.virtualPos >= at) {
+                    track("zoom_depth", { view_id: state.setName, percent }, `zoom:${state.setName}:${percent}`);
+                }
+            });
+        }
 
         state.lastVirtualPos = state.virtualPos;
     }
@@ -990,6 +1013,24 @@
         return !window.PF_EDITOR || window.PF_EDITOR.tryLeave(name);
     }
 
+    // Measurement (web/visits.js). Optional: without it — or while it is off —
+    // nobody is asked and the story has no consent step.
+    const visits = window.PF_VISITS && window.PF_VISITS.enabled ? window.PF_VISITS : null;
+    const consentBanner = document.getElementById("consent-banner");
+    if (!visits) {
+        const step = document.getElementById("step-consent");
+        if (step) step.remove();
+    }
+    function track(name, params, onceKey) {
+        if (visits) visits.event(name, params, onceKey);
+    }
+    // The data-i18n key of a step: on the section itself, or on the text
+    // inside it (the consent step, whose buttons are not part of the text).
+    function stepKeyOf(el) {
+        const holder = el && (el.hasAttribute("data-i18n") ? el : el.querySelector("[data-i18n]"));
+        return holder ? holder.getAttribute("data-i18n") : undefined;
+    }
+
     const infoSteps = infoContent ? Array.from(infoContent.querySelectorAll(".info-step")) : [];
 
     let infoStepIndex = (() => {
@@ -1019,6 +1060,9 @@
         }
 
         if (infoContent) infoContent.scrollTop = 0;
+
+        const key = stepKeyOf(infoSteps[infoStepIndex]);
+        track("story_step", { step_key: key, step_number: infoStepIndex + 1 }, `story:${key}`);
     }
 
     // Thin aliases over the shared window controller (defined below).
@@ -1052,7 +1096,11 @@
     // "i" is about the view on screen; the PF story has its own launcher.
     if (btnInfo) btnInfo.addEventListener("click", () => viewWin.toggle());
     if (btnPf) btnPf.addEventListener("click", toggleInfo);
-    if (btnAbout) btnAbout.addEventListener("click", () => aboutWin.toggle());
+    // On mobile the portrait is the only launcher left on the left (styles
+    // §16 hides pf and CZ/EN), so it opens the story; About is reached from
+    // the story's last step. Same query as LAYOUT_MOBILE_MQ in widgets.js.
+    const WIDGETS_MOBILE_MQ = window.matchMedia("(max-width: 720px), (max-height: 500px)");
+    if (btnAbout) btnAbout.addEventListener("click", () => (WIDGETS_MOBILE_MQ.matches ? toggleInfo() : aboutWin.toggle()));
 
     // The signpost on the last story card: opens the About / view window — or
     // just raises it if it is already open, since open() bumps the panel's
@@ -1063,6 +1111,83 @@
             if (e.target.closest("[data-open-about]")) aboutWin.open();
             else if (e.target.closest("[data-open-view]")) viewWin.open();
             else if (e.target.closest("[data-close-info]")) closeInfo();
+        });
+    }
+
+    // Swipe left/right pages the story (touch only; vertical scrolling of a
+    // long step is left alone). No closing on the last step — only the
+    // button does that, a stray swipe shouldn't throw the text away.
+    if (infoContent) {
+        let sx = null;
+        let sy = 0;
+        let st = 0;
+        // A swipe that starts in something scrolling sideways (a wide KaTeX
+        // formula) or in text being edited belongs to that element.
+        const ownsHorizontal = (el) => {
+            for (let n = el; n && n !== infoContent; n = n.parentElement) {
+                if (n.isContentEditable) return true;
+                if (n.scrollWidth > n.clientWidth + 1 && /(auto|scroll)/.test(getComputedStyle(n).overflowX)) return true;
+            }
+            return false;
+        };
+        infoContent.addEventListener(
+            "touchstart",
+            (e) => {
+                sx = null;
+                if (e.touches.length !== 1 || ownsHorizontal(e.target)) return;
+                sx = e.touches[0].clientX;
+                sy = e.touches[0].clientY;
+                st = performance.now();
+            },
+            { passive: true }
+        );
+        infoContent.addEventListener(
+            "touchend",
+            (e) => {
+                if (sx === null) return;
+                const touch = e.changedTouches && e.changedTouches[0];
+                const x0 = sx;
+                sx = null;
+                if (!touch) return;
+                const dx = touch.clientX - x0;
+                const dy = touch.clientY - sy;
+                if (Math.abs(dx) < 50 || Math.abs(dx) < 1.5 * Math.abs(dy) || performance.now() - st > 700) return;
+                if (dx < 0) {
+                    if (infoStepIndex < infoSteps.length - 1) showInfoStep(infoStepIndex + 1);
+                } else prevInfoStep();
+            },
+            { passive: true }
+        );
+        infoContent.addEventListener("touchcancel", () => (sx = null), { passive: true });
+    }
+
+    // Consent buttons (story step and banner).
+    function syncConsent() {
+        document.querySelectorAll("[data-consent]").forEach((b) => {
+            b.textContent = t("ui", b.dataset.consent === "granted" ? "consentGrant" : "consentDeny");
+            b.setAttribute("aria-pressed", String(!!visits && visits.choice() === b.dataset.consent));
+        });
+        if (consentBanner) consentBanner.setAttribute("aria-label", t("ui", "consentLabel"));
+    }
+    if (visits) {
+        document.addEventListener("click", (e) => {
+            // The banner's link to where the choice lives; the step asks from there on.
+            if (e.target.closest("[data-open-consent]")) {
+                consentBanner.hidden = true;
+                openInfo();
+                showInfoStep(infoSteps.findIndex((el) => el.id === "step-consent"));
+                return;
+            }
+            const btn = e.target.closest("[data-consent]");
+            if (!btn) return;
+            visits.decide(btn.dataset.consent, consentBanner && consentBanner.contains(btn) ? "banner" : "story");
+        });
+        window.addEventListener("pf-consent", (e) => {
+            syncConsent();
+            if (consentBanner) consentBanner.hidden = true;
+            // The first answer in the story carries on with it; a later change
+            // stays put, so that it can be seen.
+            if (e.detail.first && e.detail.source === "story") nextInfoStep();
         });
     }
 
@@ -1144,6 +1269,7 @@
         function open() {
             if (!panel) return;
             if (isMinimized()) restore();
+            if (!isOpen() && name !== "gen") track("window_open", { window_name: name });
             panel.classList.add("open");
             panel.setAttribute("aria-hidden", "false");
             if (onOpen) onOpen();
@@ -1359,7 +1485,12 @@
         btnMax: infoMax,
         btnClose: infoClose,
         resizeGrip: infoResize,
-        onOpen: () => showInfoStep(infoStepIndex),
+        onOpen: () => {
+            // The story asks for consent itself; the banner would only show
+            // through the sheet (and closing undecided brings no banner back).
+            if (consentBanner) consentBanner.hidden = true;
+            showInfoStep(infoStepIndex);
+        },
     });
 
     const aboutWin = createWindowController({
@@ -1936,6 +2067,7 @@
         maximize: "Maximalizovat",
         restoreSize: "Obnovit velikost",
         close: "Zavřít (Esc)",
+        langToggle: "Switch to English",
         closeLabel: "Zavřít",
         zoomIn: "Zoom in (ArrowUp)",
         zoomOut: "Zoom out (ArrowDown)",
@@ -1996,6 +2128,9 @@
         statePublishing: "nahrává se",
         statePublished: "zařazeno",
         portraitAlt: "Michal Filípek",
+        consentGrant: "Souhlasím",
+        consentDeny: "Nesouhlasím",
+        consentLabel: "Měření návštěvnosti",
         loaderLoading: "Načítám snímky…",
         // Text editor (editor.js) — Czech only: it edits the Czech source.
         editText: "Upravit text",
@@ -2057,6 +2192,16 @@
         // Drives `hyphens: auto` and assistive tech.
         document.documentElement.lang = lang;
 
+        // The small CZ/EN in the text windows' title bars (mobile) names the
+        // language it switches to, in that language.
+        document.querySelectorAll("[data-lang-toggle]").forEach((b) => {
+            const other = lang === "cs" ? "en" : "cs";
+            b.textContent = other === "cs" ? "CZ" : "EN";
+            b.lang = other;
+            b.setAttribute("aria-label", t("ui", "langToggle"));
+            b.title = t("ui", "langToggle");
+        });
+
         langItems.forEach((b) => {
             const active = b.getAttribute("data-lang") === lang;
             b.classList.toggle("active", active);
@@ -2069,9 +2214,11 @@
         if (lang === "cs") {
             applyCzechTypography(infoContent);
             if (aboutContent) applyCzechTypography(aboutContent);
+            if (consentBanner) applyCzechTypography(consentBanner);
             const genContent = document.getElementById("gen-content");
             if (genContent) applyCzechTypography(genContent);
         }
+        syncConsent();
         // Only the info window carries TeX; the about window needs no KaTeX pass.
         renderInfoMath();
 
@@ -2123,11 +2270,16 @@
         if (window.PF_WIDGETS) window.PF_WIDGETS.refreshResetButton();
     }
 
+    function switchLanguage(next) {
+        if (!next || next === lang || !leaveEditor()) return;
+        applyLanguage(next);
+        track("language_change", { ui_language: next });
+    }
     langItems.forEach((item) => {
-        item.addEventListener("click", () => {
-            const next = item.getAttribute("data-lang");
-            if (next && next !== lang && leaveEditor()) applyLanguage(next);
-        });
+        item.addEventListener("click", () => switchLanguage(item.getAttribute("data-lang")));
+    });
+    document.addEventListener("click", (e) => {
+        if (e.target.closest("[data-lang-toggle]")) switchLanguage(lang === "cs" ? "en" : "cs");
     });
 
     // -------------------------
@@ -2141,7 +2293,7 @@
         genWindow: genWin,
         windows: { info: infoWin, about: aboutWin, view: viewWin },
         // For web/editor.js: what each window shows, and the saved text back.
-        stepKey: () => infoSteps[infoStepIndex] && infoSteps[infoStepIndex].getAttribute("data-i18n"),
+        stepKey: () => stepKeyOf(infoSteps[infoStepIndex]),
         setId: () => state.setName,
         setSectionText(key, html) {
             csStepHtml.set(key, html);
@@ -2162,6 +2314,8 @@
     }
 
     const startupLater = startupWindows();
+    // Not greeted by the story, which asks by itself: ask here.
+    if (visits && consentBanner && visits.choice() === null && !infoWin.isOpen()) consentBanner.hidden = false;
 
     Promise.all([resolveFrameBase(), loadManifest()]).then(([base]) => {
         FRAME_BASE = base;

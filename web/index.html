@@ -53,18 +53,19 @@
          immutable for a year, so a returning visitor would otherwise pair new
          markup with stale scripts. Bump ASSET_VER on every app.js/styles.css/
          i18n.js change that the markup depends on. -->
-    <link rel="stylesheet" href="styles.css?v=20" />
+    <link rel="stylesheet" href="styles.css?v=23" />
 
-    <script defer src="i18n.js?v=20"></script>
-    <script defer src="widgets.js?v=20"></script>
+    <script defer src="i18n.js?v=23"></script>
+    <script defer src="widgets.js?v=23"></script>
     <!-- views.js: ?v= is a hash of its content, kept up to date by the text editor -->
     <script defer src="views.js?v=ede61c8d"></script>
-    <script defer src="app.js?v=20"></script>
+    <script defer src="visits.js?v=23"></script>
+    <script defer src="app.js?v=23"></script>
     <!-- Modules are deferred too and run after app.js; auth.js talks to it via
          window.PF_AUTH + the "pf-auth" event. -->
-    <script defer src="studio.js?v=20"></script>
-    <script defer src="editor.js?v=20"></script>
-    <script type="module" src="auth.js?v=20"></script>
+    <script defer src="studio.js?v=23"></script>
+    <script defer src="editor.js?v=23"></script>
+    <script type="module" src="auth.js?v=23"></script>
 
     <script defer
             src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/katex.min.js"
@@ -133,6 +134,7 @@
             <div id="info-controls" class="win-controls">
                 <button type="button" id="info-min" class="win-min" aria-label="Minimalizovat" title="Minimalizovat">–</button>
                 <button type="button" id="info-max" class="win-max" aria-label="Maximalizovat" title="Maximalizovat">□</button>
+                <button type="button" class="win-lang" data-lang-toggle lang="en">EN</button>
                 <button type="button" id="info-close" class="win-close" aria-label="Zavřít" title="Zavřít (Esc)">×</button>
             </div>
         </div>
@@ -143,19 +145,37 @@
 
                 <p>I letos jsem se pro přání do nového roku ponořil do hloubi fraktální struktury Mandelbrotovy množiny.</p>
 
-                <p>Namísto rachejtlí dělám fraktály už od roku 2018. Naštěstí mi podstata tohoto cvičení ani přes překotný vývoj technologií posledních let nedává důvod domnívat se, že to někdy můžu mít hotové a téma vyčerpané. A tak mi to snad ještě pár let vydrží.</p>
+                <p>Namísto rachejtlí dělám fraktály už od roku 2018. Naštěstí mi podstata tohoto cvičení ani přes překotný vývoj technologií posledních let nedává důvod domnívat se, že to někdy můžu mít hotové a téma vyčerpané.</p>
 
-                <p>Přeji všem, kdo to čtou, to stejné. Všechno nejlepší v novém roce a ať vaše témata zůstanou i v roce 2027 nevyčerpaná.</p>
+                <p>Přeji Ti to stejné. Všechno nejlepší v novém roce a ať i v 2027 také Tvá témata zůstanou nevyčerpaná.</p>
 
-                <p class="muted tip">
+                <p class="muted tip desktop-only">
                     Tip: listuj pomocí šipek dole (<kbd>←</kbd>/<kbd>→</kbd>) nebo klávesami.
+                </p>
+                <p class="muted tip mobile-only">
+                    Tip: listuj šipkami dole nebo swipem do strany.
                 </p>
             </section>
 
-            <!-- STEP 2 -->
-            <section class="info-step" data-step="1" data-i18n="step-controls">
+            <!-- STEP 2: consent to measurement (visits.js). The buttons sit outside the
+                 data-i18n section, so the text editor can treat it as plain prose.
+                 Removed by app.js while measurement is off. -->
+            <div id="step-consent" class="info-step" data-step="1">
+                <section data-i18n="step-consent">
+                    <h3>Zeptám se, musím</h3>
+                    <p>Můžu měřit Tvé použití tohoto webu pomocí Google Analytics, které si k tomu v Tvém prohlížeči uloží cookies?</p>
+                    <p>Bez souhlasu se neměří nic a všechno tu funguje stejně. Rozhodnutí můžeš kdykoli změnit.</p>
+                </section>
+                <div class="consent-actions">
+                    <button type="button" class="consent-btn" data-consent="granted" aria-pressed="false">Souhlasím</button>
+                    <button type="button" class="consent-btn" data-consent="denied" aria-pressed="false">Nesouhlasím</button>
+                </div>
+            </div>
+
+            <!-- STEP 3 -->
+            <section class="info-step" data-step="2" data-i18n="step-controls">
                 <h3>Ovládání</h3>
-                <ul>
+                <ul class="desktop-only">
                     <li><kbd>←</kbd> / <kbd>→</kbd> – Přepínej mezi jednotlivými pohledy na fraktál Mandelbrotovy množiny – klávesami šipek či swipem do strany.</li>
                     <li><kbd>+</kbd> / <kbd>−</kbd> – Přibliž si pohled a kontinuálně zoomuj. Klávesami nahoru, dolů, kolečkem nebo gestem.</li>
                     <li><kbd>i</kbd> – Zobraz či skryj informace o právě zobrazeném pohledu.</li>
@@ -163,14 +183,21 @@
                     <li>Ovládací prvky můžeš přesunout – podrž je a táhni kamkoli po ploše.</li>
                     <li><kbd>Esc</kbd> – Skryj tento panel.</li>
                 </ul>
+                <ul class="mobile-only">
+                    <li>Swipem do strany nebo šipkami <kbd>‹</kbd> / <kbd>›</kbd> nahoře přepínej mezi jednotlivými pohledy na fraktál Mandelbrotovy množiny.</li>
+                    <li>Roztažením či stažením dvou prstů nebo podržením <kbd>+</kbd> / <kbd>−</kbd> si pohled přibliž a plynule zoomuj.</li>
+                    <li>Klepnutím na <kbd>i</kbd> zobraz informace o právě zobrazeném pohledu.</li>
+                    <li>Klepnutím na mou fotku se k tomuto příběhu kdykoli vrátíš.</li>
+                    <li>Jazyk přepneš v záhlaví okna, vedle křížku.</li>
+                </ul>
                 <p class="muted desktop-only">
                     Panel se chová jako okno: přetáhni ho za horní lištu, změň velikost úchytem
                     v pravém dolním rohu, minimalizuj tlačítkem <kbd>–</kbd> a maximalizuj tlačítkem <kbd>□</kbd>.
                 </p>
             </section>
 
-            <!-- STEP 3 -->
-            <section class="info-step" data-step="2" data-i18n="step-fractals">
+            <!-- STEP 4 -->
+            <section class="info-step" data-step="3" data-i18n="step-fractals">
                 <h3>O fraktálech</h3>
                 <p>
                     Slovo fraktál označuje takový geometrický útvar, který přes jednoduché určení vykazuje nekonečně složitou strukturu.
@@ -179,8 +206,8 @@
                 <p>Jedním z nejslavnějších fraktálů je okraj takzvané Mandelbrotovy množiny. Je to množina komplexních čísel, tedy bodů v rovině, a její zobrazení je obsahem tohoto webu.</p>
             </section>
 
-            <!-- STEP 4 -->
-            <section class="info-step" data-step="3" data-i18n="step-mandelbrot">
+            <!-- STEP 5 -->
+            <section class="info-step" data-step="4" data-i18n="step-mandelbrot">
                 <h3>O Mandelbrotově množině</h3>
 
                 <p>Mandelbrotovu množinu definuje posloupnost určená rekurzivním naplněním vzorce:</p>
@@ -196,8 +223,8 @@
                 <p>Množinu těchto čísel nazýváme po matematikovi Benoitu Mandelbrotovi, který toto a další zajímavé implikace z toho vyplývající dokázal chytrým využitím výpočetní techniky uvést ve známost a v užitečnou praxi.</p>
             </section>
 
-            <!-- STEP 5 -->
-            <section class="info-step" data-step="4" data-i18n="step-next">
+            <!-- STEP 6 -->
+            <section class="info-step" data-step="5" data-i18n="step-next">
                 <h3>Kam dál</h3>
                 <div class="next-list">
                     <button type="button" class="next-card" data-open-about aria-haspopup="dialog">
@@ -222,7 +249,7 @@
                 <button class="info-nav-btn" id="info-prev" type="button" aria-label="Previous">←</button>
 
                 <div class="info-nav-meta" aria-live="polite">
-                    <span id="info-step">1/5</span>
+                    <span id="info-step">1/6</span>
                 </div>
 
                 <button class="info-nav-btn" id="info-next" type="button" aria-label="Next">→</button>
@@ -241,6 +268,7 @@
             <div class="win-controls">
                 <button type="button" id="about-min" class="win-min" aria-label="Minimalizovat" title="Minimalizovat">–</button>
                 <button type="button" id="about-max" class="win-max" aria-label="Maximalizovat" title="Maximalizovat">□</button>
+                <button type="button" class="win-lang" data-lang-toggle lang="en">EN</button>
                 <button type="button" id="about-close" class="win-close" aria-label="Zavřít" title="Zavřít (Esc)">×</button>
             </div>
         </div>
@@ -327,6 +355,7 @@
             <div class="win-controls">
                 <button type="button" id="view-min" class="win-min" aria-label="Minimalizovat" title="Minimalizovat">–</button>
                 <button type="button" id="view-max" class="win-max" aria-label="Maximalizovat" title="Maximalizovat">□</button>
+                <button type="button" class="win-lang" data-lang-toggle lang="en">EN</button>
                 <button type="button" id="view-close" class="win-close" aria-label="Zavřít" title="Zavřít (Esc)">×</button>
             </div>
         </div>
@@ -352,6 +381,20 @@
     </span>
 </button>
 
+
+<!-- Consent to measurement for visitors who came without the PF story (in the
+     story it is #step-consent). Shown by app.js, see visits.js. -->
+<div id="consent-banner" role="region" aria-label="Měření návštěvnosti" hidden>
+    <section data-i18n="consent-banner">
+        <h3>Zeptám se, musím</h3>
+        <p>Můžu měřit Tvé použití tohoto webu pomocí Google Analytics, které si k tomu v Tvém prohlížeči uloží cookies?</p>
+        <p>Bez souhlasu se neměří nic a všechno tu funguje stejně. Rozhodnutí můžeš kdykoli změnit <button type="button" class="link-inline" data-open-consent>tady</button>.</p>
+    </section>
+    <div class="consent-actions">
+        <button type="button" class="consent-btn" data-consent="granted" aria-pressed="false">Souhlasím</button>
+        <button type="button" class="consent-btn" data-consent="denied" aria-pressed="false">Nesouhlasím</button>
+    </div>
+</div>
 
 <!-- Background prefetch progress ("Načítám snímky… 34/57"), sits above the HUD -->
 <div id="prefetch-chip" aria-live="polite"></div>

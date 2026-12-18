@@ -76,3 +76,5 @@ firebase-debug.log
 # Studio server (local backend of the generator window)
 !studio/package.json
 !studio/package-lock.json
+# GTM import files (no secrets: container and measurement ids are public)
+!gtm/*.json
