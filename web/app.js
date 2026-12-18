@@ -75,6 +75,11 @@
     const GATE_AHEAD = 10;
     const GATE_TIMEOUT_MS = 12000;
     const PREFETCH_CONCURRENCY = 4;
+    // Variants whose sets are too big to prefetch the neighbours too: on a
+    // large monitor the active set alone is up to ~260 MB, and every byte
+    // fetched from the bucket is paid egress. The neighbours then load on
+    // switching (sliding window + this set's own prefetch).
+    const PREFETCH_ACTIVE_ONLY = new Set(["l_2560x1440"]);
 
     const RETICLE_AUTOHIDE_MS = 2200;
 
@@ -759,11 +764,13 @@
         const base = Math.floor(state.virtualPos);
         for (let k = 0; k < state.playFrames.length; k++) queue.push(urlForPlayPos(base + k));
         // Only the neighbours (what ←/→ and a swipe reach next), not every
-        // set: with a growing manifest "all" would mean hundreds of MB.
+        // set: with a growing manifest "all" would mean hundreds of MB. On
+        // the largest variant not even those (PREFETCH_ACTIVE_ONLY).
         const i = setIndex(state.setName);
         const n = SET_ORDER.length;
         const neighbours = new Set([SET_ORDER[mod(i + 1, n)], SET_ORDER[mod(i - 1, n)]]);
         neighbours.delete(state.setName);
+        if (PREFETCH_ACTIVE_ONLY.has(state.variantKey)) neighbours.clear();
         neighbours.forEach((name) => queue.push(...setFrameUrls(name)));
 
         let idx = 0;
