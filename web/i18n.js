@@ -29,8 +29,11 @@ window.PF_I18N = {
 
                 <p>I wish you the same. All the best in the new year, and may your subjects, too, stay unexhausted in 2027.</p>
 
-                <p class="muted tip">
+                <p class="muted tip desktop-only">
                     Tip: page through with the arrows below (<kbd>←</kbd>/<kbd>→</kbd>) or with the keys.
+                </p>
+                <p class="muted tip mobile-only">
+                    Tip: page through with the arrows below or by swiping sideways.
                 </p>
             `,
 
@@ -48,13 +51,20 @@ window.PF_I18N = {
 
             "step-controls": `
                 <h3>Controls</h3>
-                <ul>
+                <ul class="desktop-only">
                     <li><kbd>←</kbd> / <kbd>→</kbd> – Switch between the individual views of the Mandelbrot set fractal – with the arrow keys or a sideways swipe.</li>
                     <li><kbd>+</kbd> / <kbd>−</kbd> – Zoom the view in and keep zooming continuously. With the up and down keys, the wheel or a gesture.</li>
                     <li><kbd>i</kbd> – Show or hide information about the view on screen.</li>
                     <li><kbd>P</kbd> – Show or hide this panel with the PF and help.</li>
                     <li>You can move the controls – press and hold, then drag them anywhere.</li>
                     <li><kbd>Esc</kbd> – Hide this panel.</li>
+                </ul>
+                <ul class="mobile-only">
+                    <li>Swipe sideways or use the <kbd>‹</kbd> / <kbd>›</kbd> arrows at the top to switch between the views of the Mandelbrot set fractal.</li>
+                    <li>Spread or pinch two fingers, or hold <kbd>+</kbd> / <kbd>−</kbd>, to zoom the view in and out continuously.</li>
+                    <li>Tap <kbd>i</kbd> to show information about the view on screen.</li>
+                    <li>Tap my photo to come back to this story at any time.</li>
+                    <li>Switch the language in the window’s title bar, next to the cross.</li>
                 </ul>
                 <p class="muted desktop-only">
                     The panel behaves like a window: drag it by the title bar, resize it with the grip
@@ -188,6 +198,7 @@ window.PF_I18N = {
             locNext: "Next view",
             navNext: "Next",                // cs: "Next"
             navClose: "Close",              // cs: "Close"
+            langToggle: "Přepnout do češtiny", // cs: "Switch to English" (names the other language)
             aboutBtn: "About me",           // cs: "O mně"
             aboutTitle: "About me",         // cs: "O mně"
             portraitAlt: "Michal Filípek",  // cs: "Michal Filípek" (proper name — same in EN)

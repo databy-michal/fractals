@@ -96,7 +96,14 @@
         );
     }
 
+    // Mobile has a fixed layout (product decision, 2026-12): nothing moves,
+    // and layouts saved there earlier are ignored rather than deleted.
+    function movable() {
+        return !LAYOUT_MOBILE_MQ.matches;
+    }
+
     function profileEntries() {
+        if (!movable()) return {};
         const p = loadAll()[profile()];
         return p && typeof p === "object" ? p : {};
     }
@@ -425,7 +432,7 @@
             return;
         }
         if (e.pointerType === "mouse" && e.button !== 0) return;
-        if (modalSheetOpen()) return;
+        if (modalSheetOpen() || !movable()) return;
 
         const el = e.currentTarget;
         // On +/− a still hold means "zoom", so no hold-to-lift there.

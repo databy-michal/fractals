@@ -1096,7 +1096,11 @@
     // "i" is about the view on screen; the PF story has its own launcher.
     if (btnInfo) btnInfo.addEventListener("click", () => viewWin.toggle());
     if (btnPf) btnPf.addEventListener("click", toggleInfo);
-    if (btnAbout) btnAbout.addEventListener("click", () => aboutWin.toggle());
+    // On mobile the portrait is the only launcher left on the left (styles
+    // §16 hides pf and CZ/EN), so it opens the story; About is reached from
+    // the story's last step. Same query as LAYOUT_MOBILE_MQ in widgets.js.
+    const WIDGETS_MOBILE_MQ = window.matchMedia("(max-width: 720px), (max-height: 500px)");
+    if (btnAbout) btnAbout.addEventListener("click", () => (WIDGETS_MOBILE_MQ.matches ? toggleInfo() : aboutWin.toggle()));
 
     // The signpost on the last story card: opens the About / view window — or
     // just raises it if it is already open, since open() bumps the panel's
@@ -1108,6 +1112,53 @@
             else if (e.target.closest("[data-open-view]")) viewWin.open();
             else if (e.target.closest("[data-close-info]")) closeInfo();
         });
+    }
+
+    // Swipe left/right pages the story (touch only; vertical scrolling of a
+    // long step is left alone). No closing on the last step — only the
+    // button does that, a stray swipe shouldn't throw the text away.
+    if (infoContent) {
+        let sx = null;
+        let sy = 0;
+        let st = 0;
+        // A swipe that starts in something scrolling sideways (a wide KaTeX
+        // formula) or in text being edited belongs to that element.
+        const ownsHorizontal = (el) => {
+            for (let n = el; n && n !== infoContent; n = n.parentElement) {
+                if (n.isContentEditable) return true;
+                if (n.scrollWidth > n.clientWidth + 1 && /(auto|scroll)/.test(getComputedStyle(n).overflowX)) return true;
+            }
+            return false;
+        };
+        infoContent.addEventListener(
+            "touchstart",
+            (e) => {
+                sx = null;
+                if (e.touches.length !== 1 || ownsHorizontal(e.target)) return;
+                sx = e.touches[0].clientX;
+                sy = e.touches[0].clientY;
+                st = performance.now();
+            },
+            { passive: true }
+        );
+        infoContent.addEventListener(
+            "touchend",
+            (e) => {
+                if (sx === null) return;
+                const touch = e.changedTouches && e.changedTouches[0];
+                const x0 = sx;
+                sx = null;
+                if (!touch) return;
+                const dx = touch.clientX - x0;
+                const dy = touch.clientY - sy;
+                if (Math.abs(dx) < 50 || Math.abs(dx) < 1.5 * Math.abs(dy) || performance.now() - st > 700) return;
+                if (dx < 0) {
+                    if (infoStepIndex < infoSteps.length - 1) showInfoStep(infoStepIndex + 1);
+                } else prevInfoStep();
+            },
+            { passive: true }
+        );
+        infoContent.addEventListener("touchcancel", () => (sx = null), { passive: true });
     }
 
     // Consent buttons (story step and banner).
@@ -1434,7 +1485,12 @@
         btnMax: infoMax,
         btnClose: infoClose,
         resizeGrip: infoResize,
-        onOpen: () => showInfoStep(infoStepIndex),
+        onOpen: () => {
+            // The story asks for consent itself; the banner would only show
+            // through the sheet (and closing undecided brings no banner back).
+            if (consentBanner) consentBanner.hidden = true;
+            showInfoStep(infoStepIndex);
+        },
     });
 
     const aboutWin = createWindowController({
@@ -2011,6 +2067,7 @@
         maximize: "Maximalizovat",
         restoreSize: "Obnovit velikost",
         close: "Zavřít (Esc)",
+        langToggle: "Switch to English",
         closeLabel: "Zavřít",
         zoomIn: "Zoom in (ArrowUp)",
         zoomOut: "Zoom out (ArrowDown)",
@@ -2135,6 +2192,16 @@
         // Drives `hyphens: auto` and assistive tech.
         document.documentElement.lang = lang;
 
+        // The small CZ/EN in the text windows' title bars (mobile) names the
+        // language it switches to, in that language.
+        document.querySelectorAll("[data-lang-toggle]").forEach((b) => {
+            const other = lang === "cs" ? "en" : "cs";
+            b.textContent = other === "cs" ? "CZ" : "EN";
+            b.lang = other;
+            b.setAttribute("aria-label", t("ui", "langToggle"));
+            b.title = t("ui", "langToggle");
+        });
+
         langItems.forEach((b) => {
             const active = b.getAttribute("data-lang") === lang;
             b.classList.toggle("active", active);
@@ -2203,13 +2270,16 @@
         if (window.PF_WIDGETS) window.PF_WIDGETS.refreshResetButton();
     }
 
+    function switchLanguage(next) {
+        if (!next || next === lang || !leaveEditor()) return;
+        applyLanguage(next);
+        track("language_change", { ui_language: next });
+    }
     langItems.forEach((item) => {
-        item.addEventListener("click", () => {
-            const next = item.getAttribute("data-lang");
-            if (!next || next === lang || !leaveEditor()) return;
-            applyLanguage(next);
-            track("language_change", { ui_language: next });
-        });
+        item.addEventListener("click", () => switchLanguage(item.getAttribute("data-lang")));
+    });
+    document.addEventListener("click", (e) => {
+        if (e.target.closest("[data-lang-toggle]")) switchLanguage(lang === "cs" ? "en" : "cs");
     });
 
     // -------------------------

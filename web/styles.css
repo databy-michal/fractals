@@ -1420,9 +1420,15 @@ button.next-card:focus-visible,
         height: auto !important;
         max-height: none !important;
     }
+    /* Sheets cover each other exactly (About opened from the story's last
+       step): an opaque base under the translucent gradient keeps the lower
+       one's text from showing through. */
+    .win-card{ background-color: #0b0b10; }
 
     .win-header{ cursor: default; }
-    .win-min, .win-max, .win-resize{ display: none; }
+    /* .win-controls prefix: .win-controls button sets display:grid and
+       would otherwise win on specificity, leaving inert buttons on mobile. */
+    .win-controls .win-min, .win-controls .win-max, .win-resize{ display: none; }
     .desktop-only{ display: none !important; }
 
     .win-content{ padding: 18px 16px; }
@@ -1515,33 +1521,19 @@ button.next-card:focus-visible,
 @media (max-width: 720px), (max-height: 500px){
     :root{ --edge: 12px; }
 
-    /* Left column: avatar above a vertical CZ/EN */
-    #lang-menu{
-        flex-direction: column;
+    /* One launcher on the left: the portrait opens the PF story (app.js).
+       pf and CZ/EN are gone; the language lives in the text windows' title
+       bars (.win-lang). Widgets don't move here (widgets.js). */
+    #lang-menu, #btn-pf{ display: none !important; }
+    #btn-about{
         top: auto;
         right: auto;
         left: calc(var(--edge) + env(safe-area-inset-left, 0px));
         bottom: calc(var(--edge) + env(safe-area-inset-bottom, 0px));
     }
-    #btn-about{
-        top: auto;
-        right: auto;
-        left: calc(var(--edge) + env(safe-area-inset-left, 0px));
-        /* sit 8px above the lang column: 2 items + gap + padding + border */
-        bottom: calc(var(--edge) + env(safe-area-inset-bottom, 0px)
-                     + 2 * var(--ctl-item) + var(--ctl-gap) + 2 * var(--ctl-pad) + 2px + 8px);
-    }
+    .desktop-only{ display: none !important; }
 
-    /* PF launcher on top of that column, 8px above the avatar */
-    #btn-pf{
-        top: auto;
-        left: calc(var(--edge) + env(safe-area-inset-left, 0px));
-        bottom: calc(var(--edge) + env(safe-area-inset-bottom, 0px)
-                     + 2 * var(--ctl-item) + var(--ctl-gap) + 2 * var(--ctl-pad) + 2px + 8px
-                     + var(--ctl-h) + 8px);
-    }
-
-    /* Bottom-left belongs to the avatar + CZ/EN column here, so the window
+    /* Bottom-left belongs to the portrait here, so the window
        dock (only reachable in short landscape — narrow viewports use sheets,
        which can't minimize) defaults to the top-left corner. */
     #dock-menu{
@@ -1678,4 +1670,25 @@ html.widgets-dragging #widget-guides{ opacity: 1; }
         bottom: auto;
         top: calc(var(--edge) + env(safe-area-inset-top, 0px) + var(--ctl-h) + 10px);
     }
+}
+
+/* Text and controls meant only for the mobile layout; the counterpart of
+   .desktop-only (hidden in §14 and §16). Same query as §16 / widgets.js. */
+@media (min-width: 721px) and (min-height: 501px){
+    .mobile-only{ display: none !important; }
+}
+/* The title-bar language toggle: mobile only (shown in §16). */
+.win-controls .win-lang{
+    display: none;
+    width: auto;
+    padding: 0 8px;
+    font: 500 12px/1 var(--font-mono, ui-monospace, monospace);
+    letter-spacing: 0.04em;
+    color: rgba(255,255,255,0.62);
+    background: transparent;
+    border-color: transparent;
+}
+.win-controls .win-lang:hover{ background: transparent; color: #fff; }
+@media (max-width: 720px), (max-height: 500px){
+    .win-controls .win-lang{ display: grid; }
 }
