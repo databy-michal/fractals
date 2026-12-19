@@ -16,8 +16,12 @@
     // -------------------------
     // CONFIG
     // -------------------------
-    const GCS_BUCKET = "fractals-516614-frames";
-    const REMOTE_BASE = `https://storage.googleapis.com/${GCS_BUCKET}/sets`;
+    // Frames live twice: the first ones of a set (frameUrl) come from
+    // europe-west1, quick to reach from Czechia, so a set starts fast; the rest
+    // prefetches in the background from us-central1, the only region with free
+    // egress (100 GB/month). The manifest lives in the start bucket.
+    const GCS_START = "https://storage.googleapis.com/fractals-516614-frames/sets";
+    const REMOTE_BASE = "https://storage.googleapis.com/fractals-516614-frames-us/sets";
 
     // web/frames is a symlink to ../output/sets, so locally generated frames are
     // reachable from a static server started inside web/.
@@ -121,7 +125,7 @@
 
     const SET_ORDER = ["seahorse_valley", "tante_renate", "deep"];
 
-    const MANIFEST_URL = `${REMOTE_BASE}/index.json`;
+    const MANIFEST_URL = `${GCS_START}/index.json`;
     const MANIFEST_TIMEOUT_MS = 4000;
     const SET_ID_RE = /^[a-z0-9_]{1,48}$/;
 
@@ -399,10 +403,13 @@
         return candidates[candidates.length - 1].key;
     }
 
+    // A frame always maps to the same URL (one bucket, never both), or the
+    // browser cache would download it twice.
     function frameUrl(setName, variantKey, i) {
         const p = SETS[setName] && SETS[setName].patch;
         const dir = p && i >= p.from && i <= p.to ? `${setName}/${p.dir}` : setName;
-        return `${FRAME_BASE}/${dir}/${variantKey}/${frameName(i)}`;
+        const base = FRAME_BASE === REMOTE_BASE && i <= GATE_AHEAD ? GCS_START : FRAME_BASE;
+        return `${base}/${dir}/${variantKey}/${frameName(i)}`;
     }
 
     // Same frame, but served from GCS — used as a dev fallback when a set or

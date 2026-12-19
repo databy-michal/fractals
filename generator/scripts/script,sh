@@ -9,13 +9,15 @@ set -euo pipefail
 #   ./gen_one.sh l_2560x1440
 #   ./gen_one.sh p_1080x1920 --main-only
 #   ./gen_one.sh l_1280x720 --from 0 --to 20 --main-only
-#   BUCKET="fractals-516614-frames" ./gen_one.sh l_1920x1080 --upload
+#   BUCKET="fractals-516614-frames fractals-516614-frames-us" ./gen_one.sh l_1920x1080 --upload
 #
 # Notes:
 # - Runs from repo root OR from generator/ (it will cd as needed)
 # - Assumes your Rust generator crate lives in: generator/
 # - Output expected in: output/sets/seahorse_valley/<variant>/
-# - Upload target: gs://$BUCKET/sets/seahorse_valley/<variant>/
+# - Upload target: gs://$BUCKET/sets/seahorse_valley/<variant>/ for each bucket
+#   in $BUCKET (space-separated). The viewer needs the frames in both the start
+#   bucket (europe-west1) and the bulk one (us-central1) — see frameUrl in app.js.
 # =========================
 
 VARIANT="${1:-}"
@@ -81,24 +83,28 @@ popd >/dev/null
 echo "✅ Generated: ${OUT_DIR}"
 
 if [[ "${UPLOAD}" == "true" ]]; then
-  : "${BUCKET:?ERROR: BUCKET env var not set. Example: BUCKET='fractals-516614-frames' $0 l_2560x1440 --upload}"
+  : "${BUCKET:?ERROR: BUCKET env var not set. Example: BUCKET='fractals-516614-frames fractals-516614-frames-us' $0 l_2560x1440 --upload}"
 
-  DEST="gs://${BUCKET}/sets/seahorse_valley/${VARIANT}"
+  for B in ${BUCKET}; do
+    DEST="gs://${B}/sets/seahorse_valley/${VARIANT}"
 
-  echo "=============================="
-  echo "☁️  Uploading to: ${DEST}"
-  echo "=============================="
+    echo "=============================="
+    echo "☁️  Uploading to: ${DEST}"
+    echo "=============================="
 
-  # rsync is nice: incremental, deletes removed files if you add -d
-  # Frames are immutable once rendered — the long Cache-Control is what makes
-  # the viewer's preload stick in the browser disk cache across visits.
-  # (If your gcloud is too old for --cache-control on rsync, drop the flag and
-  # run instead, after upload:
-  #   gcloud storage objects update --recursive "${DEST}/**" \
-  #     --cache-control="public, max-age=31536000, immutable")
-  gcloud storage rsync -r \
-    --cache-control="public, max-age=31536000, immutable" \
-    "${OUT_DIR}" "${DEST}"
+    # rsync is nice: incremental, deletes removed files if you add -d
+    # Frames are immutable once rendered — the long Cache-Control is what makes
+    # the viewer's preload stick in the browser disk cache across visits.
+    # "private": browsers keep them, Google's edge cache does not, so the budget
+    # cap (blocking public access) takes effect at once (scripts/setup-budget-cap.sh).
+    # (If your gcloud is too old for --cache-control on rsync, drop the flag and
+    # run instead, after upload:
+    #   gcloud storage objects update --recursive "${DEST}/**" \
+    #     --cache-control="private, max-age=31536000, immutable")
+    gcloud storage rsync -r \
+      --cache-control="private, max-age=31536000, immutable" \
+      "${OUT_DIR}" "${DEST}"
 
-  echo "✅ Uploaded to: ${DEST}"
+    echo "✅ Uploaded to: ${DEST}"
+  done
 fi
