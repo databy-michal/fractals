@@ -5,9 +5,10 @@
      1. render — runs the Rust generator for a center (cx, cy) into
         output/sets/_studio/<job>/<variant>/  (reachable by the dev site as
         frames/_studio/… through the web/frames symlink, for previews)
-     2. publish — uploads all variants to gs://<bucket>/sets/<id>/ and adds
-        the set to the manifest gs://<bucket>/sets/index.json, which is what
-        the viewer's location menu is built from.
+     2. publish — uploads all variants to gs://<bucket>/sets/<id>/ of both
+        frame buckets (see BUCKET) and adds the set to the manifest
+        gs://<bucket>/sets/index.json, which is what the viewer's location
+        menu is built from.
 
    Plus a batch for sets that are already published: re-render only the deep
    frames (REGEN below) into output/sets/<id>/r<N>/<variant>/ and upload them
@@ -48,7 +49,14 @@ const PORT = Number(process.env.STUDIO_PORT || 8787);
 const HOST = "127.0.0.1";
 const ALLOWED_ORIGINS = (process.env.STUDIO_ORIGINS ||
     "http://localhost:8080,http://127.0.0.1:8080").split(",");
+// Two buckets with the same frames (web/app.js frameUrl): the start one in
+// europe-west1 (the first frames, fast from Czechia; also holds the manifest)
+// and the bulk one in us-central1 (the rest, free egress up to 100 GB/month).
+// Setting only STUDIO_BUCKET (a throwaway one, for tests) uses it for both.
 const BUCKET = process.env.STUDIO_BUCKET || "fractals-516614-frames";
+const BULK_BUCKET = process.env.STUDIO_BUCKET_BULK ||
+    (process.env.STUDIO_BUCKET ? BUCKET : "fractals-516614-frames-us");
+const FRAME_BUCKETS = [...new Set([BULK_BUCKET, BUCKET])];
 const GCLOUD_CONFIG = process.env.STUDIO_GCLOUD_CONFIG || "fractals";
 
 // Auth: the local emulator by default (project "demo-fractals", like
@@ -364,16 +372,21 @@ async function writeManifest(manifest, generation) {
     manifestSets = manifest.sets;
 }
 
-// Frames are immutable, so the viewer's disk cache can keep them.
+// Frames are immutable, so the viewer's disk cache can keep them. "private"
+// keeps them out of Google's edge cache, which would go on serving (and
+// billing) them after the budget cap blocks public access. Into every frame
+// bucket, before the manifest is written, so no viewer sees a half-uploaded set.
 async function uploadVariant(localDir, remotePath) {
-    const r = await gcloud([
-        "storage", "rsync", "-r",
-        localDir,
-        `gs://${BUCKET}/sets/${remotePath}`,
-        "--cache-control=public, max-age=31536000, immutable",
-        "--content-type=image/webp",
-    ]);
-    if (r.code !== 0) throw new Error(`upload ${remotePath}: ${r.err.trim().slice(-300)}`);
+    for (const bucket of FRAME_BUCKETS) {
+        const r = await gcloud([
+            "storage", "rsync", "-r",
+            localDir,
+            `gs://${bucket}/sets/${remotePath}`,
+            "--cache-control=private, max-age=31536000, immutable",
+            "--content-type=image/webp",
+        ]);
+        if (r.code !== 0) throw new Error(`upload ${remotePath} to ${bucket}: ${r.err.trim().slice(-300)}`);
+    }
 }
 
 // One publish at a time: each reads the manifest, uploads, then writes it.
@@ -509,7 +522,7 @@ function getJob(id) {
 }
 
 const routes = [
-    ["GET", /^\/api\/health$/, async () => ({ ok: true, bucket: BUCKET, auth: AUTH_MODE })],
+    ["GET", /^\/api\/health$/, async () => ({ ok: true, bucket: BUCKET, buckets: FRAME_BUCKETS, auth: AUTH_MODE })],
 
     ["GET", /^\/api\/jobs$/, async (req) => {
         await requireApproved(req);
@@ -724,7 +737,7 @@ async function ensureGenerator() {
 await ensureGenerator();
 await loadJobs();
 server.listen(PORT, HOST, () => {
-    console.log(`[studio] http://${HOST}:${PORT}  auth=${AUTH_MODE} (${PROJECT_ID})  bucket=${BUCKET}  gcloud=${GCLOUD_CONFIG}`);
+    console.log(`[studio] http://${HOST}:${PORT}  auth=${AUTH_MODE} (${PROJECT_ID})  buckets=${FRAME_BUCKETS.join("+")}  gcloud=${GCLOUD_CONFIG}`);
     console.log(`[studio] jobs in ${path.relative(REPO, JOBS_DIR)}/ (${jobs.size} found)`);
 });
 
