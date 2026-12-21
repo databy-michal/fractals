@@ -45,6 +45,9 @@ tiles_*/
 *.webp
 *.avif
 
+# The loader butterfly ships with the site (also excepted in .dockerignore).
+!web/loader-butterfly.png
+
 # If you want to keep some images tracked, add exceptions like:
 # !assets/
 # !assets/**/*.png

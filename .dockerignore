@@ -5,6 +5,7 @@ generator/target
 **/*.png
 **/*.webp
 **/*.avif
+!web/loader-butterfly.png
 sets
 web/frames
 output
