@@ -1468,17 +1468,32 @@ button.next-card:focus-visible,
 }
 #loader.visible{ opacity: 1; }
 
-.loader-ring{
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
-    border: 3px solid var(--accent-faint);
-    border-top-color: var(--accent);
-    animation: loaderSpin 900ms linear infinite;
+/* A butterfly in the style of the favicon, flapping. One image
+   (loader-butterfly.png, 180×140, body on the vertical centre line) in three
+   layers: each wing is one half (clip-path), turned in 3D about the body;
+   the body is a thin strip on top, so the seam never shows. */
+.loader-bfly{
+    --s: 72px;        /* width */
+    --t: 700ms;       /* one wingbeat */
+    --a: 72deg;       /* how far the wings rise */
+    position: relative;
+    width: var(--s);
+    height: calc(var(--s) * 140 / 180);
+    perspective: calc(var(--s) * 4);
+    filter: drop-shadow(0 0 calc(var(--s) * 0.1) rgba(242, 140, 31, 0.35));
+    animation: loaderBob var(--t) ease-in-out infinite;
 }
-@keyframes loaderSpin{
-    to{ transform: rotate(360deg); }
+.loader-bfly > span{
+    position: absolute;
+    inset: 0;
+    background: url("loader-butterfly.png") center / 100% 100% no-repeat;
 }
+.loader-bfly .l{ clip-path: inset(0 50% 0 0); animation: loaderFlapL var(--t) ease-in-out infinite; }
+.loader-bfly .r{ clip-path: inset(0 0 0 50%); animation: loaderFlapR var(--t) ease-in-out infinite; }
+.loader-bfly .b{ clip-path: inset(0 calc(50% - var(--s) * 5 / 180)); }
+@keyframes loaderFlapL{ 50%{ transform: rotateY(var(--a)); } }
+@keyframes loaderFlapR{ 50%{ transform: rotateY(calc(-1 * var(--a))); } }
+@keyframes loaderBob{ 50%{ translate: 0 calc(var(--s) * -0.04); } }
 
 /* Background prefetch counter — floats just above the HUD progress pill. */
 #prefetch-chip{
@@ -1510,7 +1525,7 @@ button.next-card:focus-visible,
 
 @media (prefers-reduced-motion: reduce){
     #loader, #prefetch-chip{ transition: none; }
-    .loader-ring{ animation-duration: 1600ms; }
+    .loader-bfly{ --t: 1600ms; --a: 35deg; }
 }
 
 /* =========================
