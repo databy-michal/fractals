@@ -6,6 +6,11 @@ generator/target
 **/*.webp
 **/*.avif
 !web/loader-butterfly.png
+!web/favicon-16x16.png
+!web/favicon-32x32.png
+!web/apple-touch-icon.png
+!web/android-chrome-192x192.png
+!web/android-chrome-512x512.png
 sets
 web/frames
 output

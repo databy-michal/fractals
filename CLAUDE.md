@@ -180,8 +180,8 @@ Czech-language content (`lang="cs"`). KaTeX 0.16.27 and IBM Plex load from CDNs 
 
 ## Gotchas
 
-- **`.gitignore` excludes `*.png`, `*.webp`, `*.json`, and `Cargo.lock`.** The PNG favicons and `apple-touch-icon.png` in `web/` exist on disk but are **untracked** — a fresh clone won't have them. `.dockerignore` also strips `**/*.png`, so deployed images ship without them either. If icons matter, they need explicit `!` exceptions in both files.
-- **`web/loader-butterfly.png` is the one PNG that ships**: it has `!` exceptions in both `.gitignore` and `.dockerignore`. Any new PNG/WebP asset needs the same pair, or it silently 404s in production.
+- **`.gitignore` excludes `*.png`, `*.webp`, `*.json`, and `Cargo.lock`**, and `.dockerignore` strips `**/*.png`. The PNGs that ship — `web/loader-butterfly.png`, the favicons `favicon-16x16.png`/`favicon-32x32.png`, `apple-touch-icon.png` and `android-chrome-192x192.png`/`-512x512.png` (since 2026-12-31; until then they 404'd in production) — each have `!` exceptions in **both** files. Any new PNG/WebP asset needs the same pair, or it silently 404s in production. Icons aren't `?v=`-versioned and nginx serves PNGs `immutable` for a year, so a changed icon needs a new file name.
+- `web/robots.txt` allows everything; it exists so crawlers (Facebook, Google) stop logging 404s.
 - **The About portrait `web/databy_michal.jpg` is a `.jpg` on purpose.** Both `.gitignore` and `.dockerignore` blanket-strip `*.png`/`*.webp`/`*.avif`, so converting it to a "better" format would silently drop it from the repo *and* the deployed image, 404-ing the About window and its launcher. Keep it JPEG, or add `!` exceptions to both files first.
 - `sets/` and `output/` are gitignored (frames live on GCS). `sets/` locally contains stale copies including `seahorse_valley (Copy)` and `elephant_valley`.
 - Deep frames are cheap since the double-double path (1280x720: 0.2–8 s each on 12 threads, scales with pixel count); only `--engine dbig` is slow. Prefer `l_1280x720 --from N --to N` when verifying a rendering change.
